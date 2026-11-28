@@ -801,7 +801,7 @@
       }
       for (const k of this.levels.key) {
         const y = this.y(k.price); if (y == null || y < 6 || y > size.height - 6) continue;
-        ctx.fillStyle = alpha(this.th.text, 0.6); ctx.fillText(k.name + ' ' + K.fmtPrice(k.price), y < 90 ? size.width * 0.38 : 6, y - 7); // keep clear of the legend
+        ctx.fillStyle = alpha(this.th.text, 0.6); ctx.fillText(k.name + ' ' + K.fmtPrice(k.price), y < 130 ? size.width * 0.38 : 6, y - 7); // keep clear of the legend
       }
       ctx.textBaseline = 'alphabetic';
     }
