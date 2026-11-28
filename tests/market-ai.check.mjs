@@ -95,3 +95,19 @@ test('metals get the metals analyst prompt and their intermarket context; crypto
   assert.match(btc.system, /crypto market analyst/);
   assert.doesNotMatch(btc.system, /precious/);
 });
+test('derivatives and Polymarket context are whitelisted, sanitised and reach the prompt', async () => {
+  const { buildPrompt } = await import('../supabase/functions/market-ai/handler.mjs');
+  const inp = cleanInput({ symbol: 'BTCUSDT', market: 'futures', price: 59000,
+    derivs: { fundingRate8hPct: 0.0123, longAccountPct: 72.5, oiRegime24h: 'new_longs', evil: 1, basisPct: 'x' },
+    events: [{ q: 'Fed Decision in December? — 25 bps hike\u0000`', p: 0.945, end: '2026-12-09' }, { q: 'bad', p: 1.5 }, { q: '', p: 0.2 }, ...Array.from({ length: 20 }, (_, i) => ({ q: 'e' + i, p: 0.1 }))] });
+  assert.deepEqual(inp.derivs, { fundingRate8hPct: 0.0123, longAccountPct: 72.5, oiRegime24h: 'new_longs' });
+  assert.equal(inp.events.length, 10);
+  assert.equal(inp.events[0].q, 'Fed Decision in December? — 25 bps hike  ');
+  assert.equal(inp.events[0].end, '2026-12-09');
+  const p = buildPrompt(inp, '2026-11-28');
+  assert.match(p.user, /Binance futures positioning: \{"fundingRate8hPct"/);
+  assert.match(p.user, /Polymarket probabilities/);
+  assert.match(p.system, /least reliable in the 20-80% range/);
+  const plain = buildPrompt(cleanInput({ symbol: 'ETHUSDT', price: 3000 }), '2026-11-28');
+  assert.match(plain.user, /positioning: n\/a/);
+});

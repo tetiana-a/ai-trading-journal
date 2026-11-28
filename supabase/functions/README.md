@@ -57,3 +57,14 @@ The implementation and tests are committed under `journal-review/`. Deploy with 
 - `CLAUDE_PER_HOUR`: optional per-user hourly cap, default 20.
 
 Typical cost per analysis with Sonnet 5.5: ~20–30K input tokens + ~1.5K output + 3–5 searches ≈ $0.10–0.15.
+
+## market-events
+
+Read-only proxy for Polymarket prediction markets (the Gamma API has no browser CORS).
+Sends only fixed queries upstream (tags and searches about the Fed, inflation, the economy,
+gold and Bitcoin), keeps open priced markets on those topics, caches for 5 minutes.
+No secrets; deployed with `verify_jwt = false` because it serves public data only.
+
+The terminal shows these probabilities in the Forecast and Metals tabs and passes the top
+ones to `market-ai` as context. Futures positioning (funding, open interest, long/short,
+taker flow) is read directly from Binance public endpoints in the browser.

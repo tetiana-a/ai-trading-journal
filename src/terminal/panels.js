@@ -815,7 +815,31 @@
         }));
         this.fc.updated = Date.now();
       } finally { this.fcBusy = false; }
-      if (this.fc.key === key) this.drawForecast();
+      if (this.fc.key === key) { this.drawForecast(); this.afterForecast(key); }
+    }
+    /** Positioning (Binance futures), Polymarket macro odds and the forecast log for the current symbol. */
+    async afterForecast(key) {
+      const A = window.TKAccuracy, now = Date.now();
+      if (A) { A.add(A.fromTech(this.fc.data, key, 'intraday', now)); A.add(A.fromTech(this.fc.data, key, 'swing', now)); }
+      const s = K.parseSymbol(key), jobs = [];
+      if (window.TKDerivs && (!this.dv || this.dv.key !== key || now - this.dv.at > 60000)) {
+        this.dv = { key, at: now, data: this.dv && this.dv.key === key ? this.dv.data : null, err: null };
+        jobs.push(window.TKDerivs.load(s.symbol).then(d => { if (this.dv.key === key) this.dv.data = d; }, e => { if (this.dv.key === key) this.dv.err = e.message; }));
+      }
+      if (window.TKMacro) jobs.push(window.TKMacro.load().then(d => { this.pm = { data: d }; }, e => { this.pm = { err: e.message }; }));
+      if (A) jobs.push(A.evaluatePending(8));
+      await Promise.all(jobs);
+      if (this.fc.key === key && this.app.ui.dock === 'forecast') this.drawForecast();
+    }
+    insightHtml() {
+      const t = this.t, key = this.fc.key; let h = '';
+      if (window.TKDerivs && key) {
+        const dv = this.dv && this.dv.key === key ? this.dv : null;
+        if (dv && dv.data) h += window.TKDerivs.html(dv.data, t, K, K.parseSymbol(key).symbol);
+        else h += '<section class="tk-dv"><h4>📊 ' + t('dv_title') + '</h4><p class="tk-hint">' + (dv && dv.err ? t('dv_none') : t('loading') + '…') + '</p></section>';
+      }
+      if (window.TKMacro) h += this.pm && this.pm.data ? window.TKMacro.html(this.pm.data, key, t, esc) : '<section class="tk-pm"><h4>🎯 ' + t('pm_title') + '</h4><p class="tk-hint">' + (this.pm && this.pm.err ? t('pm_err') : t('loading') + '…') + '</p></section>';
+      return h;
     }
     drawForecast(loading) {
       const root = $('[data-dock-panel="forecast"]'), t = this.t, fc = this.fc;
@@ -833,6 +857,7 @@
         return '<button type="button" data-fc-tf="' + tf + '" class="' + (tf === fc.tf ? 'on' : '') + '"><span>' + tf + '</span>' + body + '</button>';
       }).join('') + '</div>';
       html += this.aiBlockHtml();
+      html += this.insightHtml();
       if (cur && !cur.error) {
         const pos = (cur.counts.buy - cur.counts.sell) / Math.max(1, cur.counts.buy + cur.counts.sell);
         html += '<div class="tk-fc-gauge"><div class="bar"><i style="left:' + (50 + pos * 50).toFixed(1) + '%"></i></div><div class="lbl"><span>' + t('fc_strong_sell') + '</span><span>' + t('fc_neutral') + '</span><span>' + t('fc_strong_buy') + '</span></div><div class="sum">' + t('fc_summary') + ' (' + fc.tf + '): ' + V(cur.summary) + ' · ' + t('fc_buy') + ' ' + cur.counts.buy + ' · ' + t('fc_neutral') + ' ' + cur.counts.neutral + ' · ' + t('fc_sell') + ' ' + cur.counts.sell + '</div></div>';
@@ -842,6 +867,7 @@
           '<div><h4>' + t('fc_pivots') + '</h4>' + (cur.pivots ? '<table class="tk-table"><thead><tr><th></th>' + ['S3', 'S2', 'S1', 'P', 'R1', 'R2', 'R3'].map(k => '<th>' + k + '</th>').join('') + '</tr></thead><tbody>' +
           Object.entries(cur.pivots).map(([name, pv]) => '<tr><td>' + t('fc_pv_' + name) + '</td>' + ['S3', 'S2', 'S1', 'P', 'R1', 'R2', 'R3'].map(k => '<td class="num' + (k === 'P' ? ' acc' : k[0] === 'S' ? ' up' : ' down') + '">' + (pv[k] != null ? K.fmtPrice(pv[k]) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '—') + '</div></div>';
       } else if (cur && cur.error) html += '<p class="tk-err">' + esc(cur.error) + '</p>';
+      if (window.TKAccuracy) html += window.TKAccuracy.html(t, K, esc);
       html += '<div class="tk-fc-tv" data-fc-tvbox' + (this.tvLoaded ? '' : ' hidden') + '></div><p class="tk-hint">' + esc(t('fc_note')) + '</p>';
       const tvBox = root.querySelector('[data-fc-tvbox]');
       const keepTv = this.tvLoaded && tvBox ? tvBox : null;
@@ -855,6 +881,9 @@
         else if (b.hasAttribute('data-ai-check')) this.aiStatus(true);
         else if (b.hasAttribute('data-fc-refresh')) this.loadForecast(true);
         else if (b.hasAttribute('data-fc-tv')) this.loadTvTechnicals();
+        else if (b.hasAttribute('data-acc-check')) window.TKAccuracy.evaluatePending(20).then(() => this.drawForecast());
+        else if (b.hasAttribute('data-acc-csv')) this.app.download('forecast_accuracy.csv', window.TKAccuracy.csv(K), 'text/csv');
+        else if (b.hasAttribute('data-acc-clear')) { if (confirm(t('acc_clear_q'))) { window.TKAccuracy.clear(); this.drawForecast(); } }
       };
       root.onchange = e => { if (e.target.hasAttribute('data-fc-auto')) fc.auto = e.target.checked; if (e.target.hasAttribute('data-ai-horizon')) this.aiHorizon = e.target.value; };
       if (!this.aiChecked) this.aiStatus();
@@ -918,9 +947,10 @@
       this.aiBusy = true; this.aiError = null; this.drawForecast();
       try {
         if (this.metals && !this.metals.loadedAt && /^(XAU|XAG|XPT|XPD|COPPER|PAXG|XAUT)USDT$/.test(s.symbol)) await this.metals.load().catch(() => {});
-        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
+        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, derivs: this.dv && this.dv.key === key && window.TKDerivs ? window.TKDerivs.aiContext(this.dv.data) : {}, events: this.pm && this.pm.data && window.TKMacro ? window.TKMacro.aiEvents(this.pm.data.markets, s.symbol, 12) : [], context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
         const store = this.aiStore();
         store[key + '|' + horizon] = r;
+        if (window.TKAccuracy) window.TKAccuracy.add(window.TKAccuracy.fromAi(r, key, horizon, window.TKAccuracy.bandFrom(fc.data, horizon), Date.now()));
         const keys = Object.keys(store).sort((a, b) => (store[b].createdAt || '').localeCompare(store[a].createdAt || ''));
         for (const k of keys.slice(30)) delete store[k];
         LS.set('tkt_ai', store);
