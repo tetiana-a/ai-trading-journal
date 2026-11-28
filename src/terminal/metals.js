@@ -183,6 +183,7 @@
           try { this.daily[m.key] = await F.klines(s.market, s.symbol, '1d', { limit: 200 }); } catch (e) { this.daily[m.key] = []; }
         }));
         try { this.hourly = await F.history('futures', 'XAUUSDT', '1h', 2000); } catch (e) { this.hourly = null; }
+        if (window.TKMacro) this.pm = await window.TKMacro.load().catch(() => this.pm || null);
         this.loadedAt = Date.now();
       } finally { this.busy = false; }
       this.draw();
@@ -264,6 +265,7 @@
           '<br>TP 1:2 <b class="mono">' + fp(ps.tp[2]) + '</b> (+$' + ps.profit[2].toFixed(2) + ') · TP 1:3 <b class="mono">' + fp(ps.tp[3]) + '</b> (+$' + ps.profit[3].toFixed(2) + ')' +
           (ps.qtyRounded <= 0 ? '<br><span class="down">' + t('mt_c_small') + '</span>' : '') + '</div>' : '<p class="tk-hint">' + t('mt_c_hint') + '</p>') +
         '<p class="tk-hint">' + t('mt_c_note') + '</p></section></div>';
+      if (window.TKMacro && this.pm) h += window.TKMacro.html(this.pm, 'XAUUSDT', t, esc, { topics: ['fed', 'inflation', 'gold', 'growth'], maxEvents: 8 });
       root.innerHTML = h;
       this.bind();
       this.mountWidget();
