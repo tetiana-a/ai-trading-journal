@@ -90,7 +90,10 @@
       $('#tkLayout').addEventListener('change', e => this.applyLayout(e.target.value));
       $('#tkSync').addEventListener('click', e => this.syncMenu(e.currentTarget));
       $('#tkLayouts').addEventListener('click', () => this.layoutsDialog());
-      $('#tkShot').addEventListener('click', () => this.screenshot());
+      $('#tkShot').addEventListener('click', e => this.shotMenu(e.currentTarget));
+      // the toolbar scrolls sideways when it does not fit: the mouse wheel scrolls it, the edge fades
+      const bar = document.querySelector('.tk-top');
+      bar.addEventListener('wheel', e => { if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.target.closest('select')) { bar.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
       $('#tkCSV').addEventListener('click', () => { if (!this.active || !this.active.display) return; const r = this.active.exportCSV(); this.download(r.name, r.csv, 'text/csv'); });
       $('#tkPopout').addEventListener('click', () => this.popout());
       $('#tkFull').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
@@ -406,6 +409,7 @@
         const map = { t: 'trend', h: 'hline', v: 'vline', f: 'fib', r: null, a: null, i: null };
         const k = e.key.toLowerCase();
         if (k === 'r') { e.preventDefault(); this.toggleReplay(); }
+        else if (k === 's') { e.preventDefault(); this.screenshot('save'); }
         else if (k === 'a') { e.preventDefault(); if (this.panels) this.panels.alertDialog(); }
         else if (k === 'i') { e.preventDefault(); this.indicatorsDialog(); }
         else if (map[k]) { e.preventDefault(); this.setTool(map[k]); }
@@ -591,10 +595,61 @@
       inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { fn(await f.text()); } catch (e) { this.toast(e.message, 'err'); } };
       inp.click();
     }
-    screenshot() {
-      const p = this.active; if (!p || !p.chart) return;
-      const c = p.screenshot();
-      c.toBlob(b => this.download((p.ds ? p.ds.key : 'chart') + '_' + new Date().toISOString().replace(/[:.]/g, '-') + '.png', b, 'image/png'), 'image/png');
+    /**
+     * Chart screenshot with a header like TradingView's: symbol, timeframe, chart type, exchange,
+     * date and time, last OHLC and change, active indicators; a small footer with the source.
+     */
+    composeShot(p) {
+      const chartCanvas = p.screenshot(), el = p.root.querySelector('.tk-chart');
+      const k = el && el.clientWidth ? chartCanvas.width / el.clientWidth : (window.devicePixelRatio || 1);
+      const th = window.TKChart.theme(), W = chartCanvas.width, head = Math.round(50 * k), foot = Math.round(22 * k);
+      const out = document.createElement('canvas'); out.width = W; out.height = chartCanvas.height + head + foot;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(chartCanvas, 0, head);
+      ctx.fillStyle = th.border; ctx.fillRect(0, head - Math.max(1, k), W, Math.max(1, k)); ctx.fillRect(0, head + chartCanvas.height, W, Math.max(1, k));
+      const bars = p.display && p.display.bars ? p.display.bars : [], b = bars[bars.length - 1], prev = bars[bars.length - 2];
+      const key = p.ds ? p.ds.key : (p.state.symbol || ''), iv = p.ds && p.ds.iv ? p.ds.iv.label : p.state.interval;
+      const market = /\.P$/.test(key) ? 'Binance USDⓈ-M' : K.isFormula && K.isFormula(key) ? this.t('spread') || 'Spread' : 'Binance Spot';
+      const now = new Date(), stamp = now.toLocaleDateString(this.lang === 'en' ? 'en-GB' : 'ru-RU') + ' ' + now.toLocaleTimeString(this.lang === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const font = (size, weight) => (weight || 400) + ' ' + Math.round(size * k) + 'px "JetBrains Mono", "Space Grotesk", monospace';
+      let x = Math.round(12 * k); const y1 = Math.round(20 * k), y2 = Math.round(40 * k);
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = font(15, 700); ctx.fillStyle = th.accent; ctx.fillText(key, x, y1); x += ctx.measureText(key).width + 10 * k;
+      ctx.font = font(12, 500); ctx.fillStyle = th.text;
+      const meta = iv + ' · ' + this.t('type_' + p.state.type) + ' · ' + market;
+      ctx.fillText(meta, x, y1);
+      ctx.textAlign = 'right'; ctx.fillText(stamp, W - 12 * k, y1); ctx.textAlign = 'left';
+      if (b && b.open != null) {
+        const chg = prev ? (b.close / prev.close - 1) * 100 : 0, f = v => K.fmtPrice(v);
+        let xx = Math.round(12 * k);
+        for (const [label, val, col] of [['O', f(b.open)], ['H', f(b.high)], ['L', f(b.low)], ['C', f(b.close)], ['', (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%', chg >= 0 ? th.up : th.down]]) {
+          ctx.font = font(11.5, 400); ctx.fillStyle = th.text; if (label) { ctx.fillText(label, xx, y2); xx += ctx.measureText(label).width + 3 * k; }
+          ctx.font = font(11.5, 600); ctx.fillStyle = col || (b.close >= b.open ? th.up : th.down); ctx.fillText(val, xx, y2); xx += ctx.measureText(val).width + 10 * k;
+        }
+        const inds = (p.state.indicators || []).filter(i => !i.hidden).map(i => { const d = window.TKInd && window.TKInd.byId[i.id]; return d ? d.name + (i.params && i.params.len ? ' ' + i.params.len : '') : ''; }).filter(Boolean).slice(0, 6).join(' · ');
+        if (inds) { ctx.font = font(11, 400); ctx.fillStyle = th.text; ctx.fillText(inds, xx + 6 * k, y2); }
+      }
+      ctx.font = font(10, 400); ctx.fillStyle = th.text; ctx.globalAlpha = 0.7;
+      ctx.fillText('TK Pro Terminal · Binance market data · TradingView Lightweight Charts™', 12 * k, head + chartCanvas.height + 15 * k);
+      ctx.globalAlpha = 1;
+      return out;
+    }
+    shotName(p) { return (p.ds ? p.ds.key : 'chart').replace(/[^\w.-]+/g, '_') + '_' + (p.ds && p.ds.iv ? p.ds.iv.label : '') + '_' + (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '_' + String(d.getHours()).padStart(2, '0') + '-' + String(d.getMinutes()).padStart(2, '0'))(new Date()) + '.png'; } // local time, like the image header
+    screenshot(mode, pane) {
+      const p = pane || this.active; if (!p || !p.chart) return;
+      let c; try { c = this.composeShot(p); } catch (e) { c = p.screenshot(); }
+      if (mode === 'copy') {
+        if (!navigator.clipboard || !window.ClipboardItem) { this.toast(this.t('shot_no_clip'), 'err'); return; }
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise(res => c.toBlob(res, 'image/png')) })]).then(() => this.toast(this.t('shot_copied')), () => this.toast(this.t('shot_no_clip'), 'err'));
+      } else if (mode === 'open') {
+        c.toBlob(bl => { const url = URL.createObjectURL(bl); const w = window.open(url, '_blank', 'noopener'); if (!w) this.download(this.shotName(p), bl, 'image/png'); setTimeout(() => URL.revokeObjectURL(url), 60000); }, 'image/png');
+      } else c.toBlob(bl => { this.download(this.shotName(p), bl, 'image/png'); this.toast(this.t('shot_saved')); }, 'image/png');
+    }
+    shotMenu(anchor, pane) {
+      const html = '<div class="tk-shot-menu"><button type="button" data-shot="save">⬇ ' + esc(this.t('shot_save')) + ' <small>Alt+S</small></button><button type="button" data-shot="copy">⧉ ' + esc(this.t('shot_copy')) + '</button><button type="button" data-shot="open">↗ ' + esc(this.t('shot_open')) + '</button></div>';
+      const pop = this.popover(anchor, html);
+      pop.addEventListener('click', e => { const b = e.target.closest('[data-shot]'); if (!b) return; this.closePopover(); this.screenshot(b.dataset.shot, pane); });
     }
   }
 
