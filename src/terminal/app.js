@@ -41,6 +41,9 @@
       this.linkGroup = new URLSearchParams(location.search).get('popout') || st.linkGroup || '';
       this.ui = Object.assign({ side: 'watchlist', dock: 'tester', dockOpen: true, sideOpen: true }, st.ui || {});
       this.activeIndex = st.active || 0;
+      const hash = location.hash.replace('#', '');
+      if (['forecast', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash)) { this.ui.dock = hash; this.ui.dockOpen = true; }
+      if (['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash)) { this.ui.side = hash; this.ui.sideOpen = true; }
       this.winId = Math.random().toString(36).slice(2);
     }
     t(k) { const d = window.TK_I18N; return (d[this.lang] && d[this.lang][k]) || d.ru[k] || d.en[k] || k; }

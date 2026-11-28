@@ -53,7 +53,7 @@ body.side-closed .tk-side{display:none}
 .tk-tools .sep{width:20px;height:1px;margin:4px 0}
 .tk-tools .sw{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--tk-line2)}
 #tkRR{font-size:11px;font-family:'JetBrains Mono',monospace}
-.tk-main{display:grid;grid-template-rows:minmax(0,1fr) 300px;min-width:0;min-height:0}
+.tk-main{display:grid;grid-template-rows:minmax(0,1fr) 300px;grid-template-columns:minmax(0,1fr);min-width:0;min-height:0}
 body.dock-closed .tk-main{grid-template-rows:minmax(0,1fr) 34px}
 body.dock-closed .tk-dock-body{display:none}
 
@@ -255,3 +255,30 @@ h4{margin:10px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.07e
 /* dense grids: legends appear on hover so small charts stay readable */
 .g8 .tk-legend,.g9 .tk-legend,.g12 .tk-legend,.g16 .tk-legend{display:none}
 .g8 .tk-pane:hover .tk-legend,.g9 .tk-pane:hover .tk-legend,.g12 .tk-pane:hover .tk-legend,.g16 .tk-pane:hover .tk-legend{display:block;background:var(--tk-chart-bg);padding:2px 4px;border-radius:6px}
+
+/* forecast (Investing.com-style technical summary) */
+.tk-fc-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.tk-fc-head [data-fc-tv]{margin-left:auto}
+.tk-fc-cards{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.tk-fc-cards button{min-width:0;overflow:hidden;display:flex!important;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:6px 8px!important}
+.tk-fc-cards button>span{font:11px 'JetBrains Mono',monospace;color:var(--tk-faint)}
+.tk-fc-cards button.on{border-color:var(--tk-accent)!important;background:var(--tk-bg2)!important}
+.tk-fc-cards small{font-size:10px}
+.fc-v{font-weight:600}
+.fc-strong_buy,.fc-buy{color:var(--tk-up)}.fc-strong_sell,.fc-sell{color:var(--tk-down)}.fc-neutral{color:var(--tk-muted)}
+.fc-strong_buy,.fc-strong_sell{text-transform:uppercase;letter-spacing:.02em}
+.fc-overbought,.fc-oversold{color:#e3c46f}.fc-high_vol,.fc-low_vol{color:var(--tk-muted)}
+.tk-fc-gauge{max-width:560px;margin:0 auto 12px}
+.tk-fc-gauge .bar{position:relative;height:8px;border-radius:6px;background:linear-gradient(90deg,var(--tk-down),var(--tk-bg3) 50%,var(--tk-up))}
+.tk-fc-gauge .bar i{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--tk-text);box-shadow:0 0 0 2px var(--tk-panel)}
+.tk-fc-gauge .lbl{display:flex;justify-content:space-between;font-size:10.5px;color:var(--tk-faint);margin-top:3px}
+.tk-fc-gauge .sum{text-align:center;margin-top:4px;font-size:12px}
+.tk-fc-tables{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.3fr);gap:12px}
+.tk-fc-tables>div{min-width:0;overflow-x:auto}
+.tk-dock-body>div{min-width:0}
+.tk-fc-tables h4 b{text-transform:none;letter-spacing:0;font-size:12px}
+.tk-fc-tables .tk-table tbody tr{cursor:default}
+.tk-fc-tables td.acc{color:var(--tk-accent)}
+.fc-a{font-size:11.5px}
+.tk-fc-tv{margin-top:10px;min-height:430px}
+@media (max-width:1100px){.tk-fc-cards{grid-template-columns:repeat(4,minmax(0,1fr))}.tk-fc-tables{grid-template-columns:1fr}}
