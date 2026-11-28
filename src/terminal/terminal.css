@@ -300,3 +300,35 @@ h4{margin:10px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.07e
 .tk-ai h4 button{min-height:0!important;padding:0 8px!important;font-size:11px;text-transform:none;letter-spacing:0}
 .tk-ai ul{margin:4px 0;padding-left:18px}
 @media (max-width:1100px){.tk-ai-grid{grid-template-columns:1fr}}
+
+/* metals (gold, silver, PGMs, copper, gold tokens) */
+.tk-mt-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.tk-mt-head a{margin-left:auto;color:var(--tk-accent);text-decoration:none;font-size:12px}
+.tk-mt-head button,.tk-mt-calc button{border:1px solid var(--tk-line2);background:var(--tk-bg2);border-radius:7px;padding:3px 9px}
+.tk-mt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:5px;margin-bottom:10px}
+.tk-mt-cards button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-width:0;padding:7px 9px;border:1px solid var(--tk-line);background:var(--tk-bg2);border-radius:8px}
+.tk-mt-cards button:hover{border-color:var(--tk-accent)}
+.tk-mt-cards .nm{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tk-mt-cards .nm small{font-weight:400;font-family:'JetBrains Mono',monospace}
+.tk-mt-cards b{font-size:15px}
+.tk-mt-cards small i{font-style:normal}
+.tk-mt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:10px;margin-bottom:10px}
+.tk-mt-grid section,.tk-mt-vol,.tk-mt-drivers{min-width:0;border:1px solid var(--tk-line);border-radius:10px;padding:8px 10px;background:var(--tk-panel)}
+[data-dock-panel="metals"] h4{margin:0 0 6px;font-size:12px;color:var(--tk-accent);letter-spacing:.02em}
+.tk-mt-corr td,.tk-mt-corr th{text-align:center;padding:3px 5px}
+.tk-mt-vol{margin-bottom:10px}
+.tk-mt-vol .bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;height:110px;align-items:end}
+.tk-mt-vol .b{display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:0}
+.tk-mt-vol .b i{display:block;background:var(--tk-line2);border-radius:3px 3px 0 0;min-height:2px}
+.tk-mt-vol .b.now i{background:var(--tk-accent)}
+.tk-mt-vol .b span{font:9px 'JetBrains Mono',monospace;color:var(--tk-faint);text-align:center;margin-top:2px}
+.tk-mt-calc{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;align-items:end;margin-bottom:6px}
+.tk-mt-calc label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--tk-muted)}
+.tk-mt-calc input{height:28px;border:1px solid var(--tk-line2);background:var(--tk-bg);border-radius:6px;padding:0 6px;min-width:0}
+.tk-mt-res{font-size:12px;line-height:1.7;padding:6px 8px;border-radius:8px;background:var(--tk-bg2)}
+.tk-mt-legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-bottom:8px}
+.tk-mt-legend div{font-size:11.5px;line-height:1.5;color:var(--tk-muted);border-left:2px solid var(--tk-accent);padding:2px 0 2px 8px}
+.tk-mt-legend b{display:block;color:var(--tk-text);font-size:12px}
+.tk-mt-widget{min-height:420px}
+[data-dock-panel="metals"] .tk-table td{white-space:normal;vertical-align:top;padding:4px}
+.tk-mt-calc button{height:28px;white-space:nowrap}

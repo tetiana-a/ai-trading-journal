@@ -79,3 +79,19 @@ test('helpers', () => {
   assert.deepEqual(cleanInput(input).closes, [1, 2, 3]);
   assert.equal(estimateCost('claude-haiku-5-5', { input_tokens: 1e6, output_tokens: 0 }), 0.1);
 });
+test('metals get the metals analyst prompt and their intermarket context; crypto keeps the crypto prompt', async () => {
+  const { buildPrompt, assetClass } = await import('../supabase/functions/market-ai/handler.mjs');
+  assert.equal(assetClass('XAUUSDT').kind, 'metal');
+  assert.equal(assetClass('PAXGUSDT').base, 'PAXG');
+  assert.equal(assetClass('BTCUSDT').kind, 'crypto');
+  assert.equal(assetClass('CONSTRUCTOR').kind, 'crypto');
+  const gold = cleanInput({ symbol: 'XAUUSDT', market: 'futures', price: 3660, context: { goldSilverRatio: 83.6, atrPct1d: 2.46, evil: 'x' } });
+  assert.deepEqual(gold.context, { goldSilverRatio: 83.6, atrPct1d: 2.46 });
+  const p = buildPrompt(gold, '2026-11-28');
+  assert.match(p.system, /precious-metals/);
+  assert.match(p.system, /central-bank gold purchases/);
+  assert.match(p.user, /1 troy oz/);
+  const btc = buildPrompt(cleanInput({ symbol: 'BTCUSDT', price: 90000 }), '2026-11-28');
+  assert.match(btc.system, /crypto market analyst/);
+  assert.doesNotMatch(btc.system, /precious/);
+});
