@@ -792,7 +792,7 @@
       if (!force && this.fc.key === key && Object.keys(this.fc.data).length) { this.drawForecast(); return; }
       if (this.fcBusy) return;
       this.fcBusy = true;
-      if (this.fc.key !== key) { this.fc.data = {}; this.fc.key = key; this.tvLoaded = false; }
+      if (this.fc.key !== key) { this.fc.data = {}; this.fc.key = key; this.tvLoaded = false; this.fc.closes = {}; }
       this.drawForecast(true);
       const s = K.parseSymbol(key);
       const TFS = [['5m', '5m'], ['15m', '15m'], ['30m', '30m'], ['1h', '1h'], ['5h', '1h'], ['1D', '1d'], ['1W', '1w'], ['1M', '1M']];
@@ -802,6 +802,7 @@
             let bars = await F.klines(s.market, s.symbol, base, { limit: tf === '5h' ? 1000 : 300 });
             if (tf === '5h') bars = K.aggregateBars(bars, K.parseInterval('5h'));
             this.fc.data[tf] = window.TKForecast.technicalSummary(bars);
+            if (tf === '1h' || tf === '1D') { this.fc.closes = this.fc.closes || {}; this.fc.closes[tf] = bars.slice(-80).map(b => +b.close.toPrecision(8)); }
           } catch (e) { this.fc.data[tf] = { error: e.message }; }
         }));
         this.fc.updated = Date.now();
@@ -823,6 +824,7 @@
         const body = !d ? '<span class="muted">…</span>' : d.error ? '<span class="down">⚠</span>' : V(d.summary) + '<small>MA ' + d.maSummary.buy + '↑ ' + d.maSummary.sell + '↓ · Osc ' + d.oscSummary.buy + '↑ ' + d.oscSummary.sell + '↓</small>';
         return '<button type="button" data-fc-tf="' + tf + '" class="' + (tf === fc.tf ? 'on' : '') + '"><span>' + tf + '</span>' + body + '</button>';
       }).join('') + '</div>';
+      html += this.aiBlockHtml();
       if (cur && !cur.error) {
         const pos = (cur.counts.buy - cur.counts.sell) / Math.max(1, cur.counts.buy + cur.counts.sell);
         html += '<div class="tk-fc-gauge"><div class="bar"><i style="left:' + (50 + pos * 50).toFixed(1) + '%"></i></div><div class="lbl"><span>' + t('fc_strong_sell') + '</span><span>' + t('fc_neutral') + '</span><span>' + t('fc_strong_buy') + '</span></div><div class="sum">' + t('fc_summary') + ' (' + fc.tf + '): ' + V(cur.summary) + ' · ' + t('fc_buy') + ' ' + cur.counts.buy + ' · ' + t('fc_neutral') + ' ' + cur.counts.neutral + ' · ' + t('fc_sell') + ' ' + cur.counts.sell + '</div></div>';
@@ -840,11 +842,92 @@
       root.onclick = e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.fcTf) { fc.tf = b.dataset.fcTf; this.drawForecast(); }
+        else if (b.hasAttribute('data-ai-run')) this.runAi();
+        else if (b.hasAttribute('data-ai-levels')) this.aiDrawLevels();
+        else if (b.hasAttribute('data-ai-check')) this.aiStatus(true);
         else if (b.hasAttribute('data-fc-refresh')) this.loadForecast(true);
         else if (b.hasAttribute('data-fc-tv')) this.loadTvTechnicals();
       };
-      root.onchange = e => { if (e.target.hasAttribute('data-fc-auto')) fc.auto = e.target.checked; };
+      root.onchange = e => { if (e.target.hasAttribute('data-fc-auto')) fc.auto = e.target.checked; if (e.target.hasAttribute('data-ai-horizon')) this.aiHorizon = e.target.value; };
+      if (!this.aiChecked) this.aiStatus();
     }
+
+    /* ================= CLAUDE MARKET ANALYSIS (Supabase edge function market-ai) ================= */
+    aiStore() { return LS.get('tkt_ai', {}); }
+    aiBlockHtml() {
+      const t = this.t, key = this.fc.key, st = this.aiState || {};
+      const last = key ? this.aiStore()[key + '|' + (this.aiHorizon || 'intraday')] : null;
+      let h = '<section class="tk-ai"><div class="tk-ai-head"><b>🧠 ' + t('ai_title') + '</b><select data-ai-horizon><option value="intraday"' + ((this.aiHorizon || 'intraday') === 'intraday' ? ' selected' : '') + '>' + t('ai_intraday') + '</option><option value="swing"' + (this.aiHorizon === 'swing' ? ' selected' : '') + '>' + t('ai_swing') + '</option></select>' +
+        '<button type="button" class="primary" data-ai-run' + (this.aiBusy ? ' disabled' : '') + '>' + (this.aiBusy ? t('ai_running') : t('ai_run')) + '</button><span class="muted">' + esc(st.text || '') + '</span><button type="button" data-ai-check>⟳</button></div>';
+      if (this.aiError) h += '<p class="tk-err">' + esc(this.aiError) + '</p>';
+      if (last) h += this.aiResultHtml(last);
+      else if (!this.aiError) h += '<p class="tk-hint">' + esc(t('ai_hint')) + '</p>';
+      return h + '</section>';
+    }
+    aiResultHtml(r) {
+      const t = this.t, a = r.analysis;
+      const biasCls = a.bias === 'bullish' ? 'up' : a.bias === 'bearish' ? 'down' : 'muted';
+      const lv = (arr, cls) => arr.map(v => '<span class="' + cls + '">' + K.fmtPrice(v) + '</span>').join(' · ') || '—';
+      return '<div class="tk-ai-res"><div class="tk-ai-top"><b class="' + biasCls + ' big">' + esc(t('ai_' + a.bias)) + '</b><span>' + t('ai_conf') + ' ' + a.confidence + '%</span><div class="tk-ai-conf"><i style="width:' + a.confidence + '%"></i></div>' +
+        '<span class="muted">' + esc(a.horizon) + ' · ' + new Date(r.createdAt).toLocaleString() + ' · ' + esc(r.model) + ' · ~$' + (r.costUsd || 0).toFixed(3) + '</span></div>' +
+        '<p class="tk-ai-sum">' + esc(a.summary) + '</p>' +
+        '<div class="tk-ai-grid"><div><h4>' + t('ai_scenarios') + '</h4>' + a.scenarios.map(sc => '<div class="tk-ai-sc"><b>' + esc(sc.name) + ' · ' + sc.probability + '%</b> ' + esc(sc.description) + '<br><small>' + esc(sc.trigger) + (sc.target ? ' → ' + K.fmtPrice(sc.target) : '') + (sc.invalidation ? ' · ✕ ' + K.fmtPrice(sc.invalidation) : '') + '</small></div>').join('') +
+        '<h4>' + t('ai_levels') + ' <button type="button" data-ai-levels>' + t('ai_draw') + '</button></h4><p>S: ' + lv(a.key_levels.support, 'up') + '<br>R: ' + lv(a.key_levels.resistance, 'down') + '</p>' +
+        '<h4>' + t('ai_tech') + '</h4><p>' + esc(a.technical_view) + '</p></div>' +
+        '<div><h4>' + t('ai_news') + '</h4><p>' + esc(a.news_view) + '</p>' + a.news.map(nw => '<div class="tk-ai-news ' + nw.impact + '"><span>' + (nw.impact === 'positive' ? '▲' : nw.impact === 'negative' ? '▼' : '•') + '</span><div>' + (nw.url ? '<a href="' + esc(nw.url) + '" target="_blank" rel="noopener noreferrer">' + esc(nw.title) + '</a>' : esc(nw.title)) + ' <small>' + esc(nw.source) + ' · ' + esc(nw.date) + '</small><br><small>' + esc(nw.why) + '</small></div></div>').join('') +
+        (a.upcoming_events.length ? '<h4>' + t('ai_events') + '</h4>' + a.upcoming_events.map(e => '<div><small class="mono">' + esc(e.date) + '</small> ' + esc(e.event) + '</div>').join('') : '') +
+        (a.risks.length ? '<h4>' + t('ai_risks') + '</h4><ul>' + a.risks.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + '</div></div>' +
+        (r.sources.length ? '<details><summary>' + t('ai_sources') + ' (' + r.sources.length + ')</summary>' + r.sources.map(x => '<div><a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.title) + '</a>' + (x.age ? ' <small>' + esc(x.age) + '</small>' : '') + '</div>').join('') + '</details>' : '') +
+        '<p class="tk-hint">' + esc(t('ai_disclaimer')) + '</p></div>';
+    }
+    async aiInvoke(body) {
+      const cloud = window.TradingCloud;
+      if (!cloud || !cloud.client || !(await cloud.session())) throw new Error(this.t('ai_login'));
+      const { data, error } = await cloud.client.functions.invoke('market-ai', { body });
+      if (error) { let m; try { m = (await error.context.json()).error; } catch (_) { m = null; } throw new Error(m || this.t('ai_server_down')); }
+      if (!data || data.error) throw new Error((data && data.error) || this.t('ai_server_down'));
+      return data;
+    }
+    async aiStatus(force) {
+      this.aiChecked = true;
+      try {
+        const r = await this.aiInvoke({ action: 'status' });
+        this.aiState = { configured: r.configured, text: r.configured ? '✓ ' + r.model + (r.price ? ' · $' + r.price[0] + '/$' + r.price[1] + ' / 1M ' + this.t('ai_tokens') : '') : this.t('ai_no_key') };
+      } catch (e) { this.aiState = { configured: false, text: e.message }; }
+      if (force || this.app.ui.dock === 'forecast') this.drawForecast();
+    }
+    async runAi() {
+      const fc = this.fc, key = fc.key; if (!key || this.aiBusy) return;
+      const s = K.parseSymbol(key), d = fc.data, row = F.hub[s.market].get(s.symbol) || {};
+      const technical = {};
+      for (const [tf, v] of Object.entries(d)) {
+        if (!v || v.error) continue;
+        const o = v.oscillators, pv = v.pivots && v.pivots.classic;
+        technical[tf] = { summary: v.summary, buy: v.counts.buy, sell: v.counts.sell, rsi: o[0].value, macd: o[3].value, adx: o[4].value, atr: o[7].value, ma50: v.mas[3].simple, ma200: v.mas[5].simple, pivot: pv && pv.P, r1: pv && pv.R1, s1: pv && pv.S1 };
+      }
+      const horizon = this.aiHorizon || 'intraday', tf = horizon === 'swing' ? '1D' : '1h';
+      const price = Number.isFinite(row.last) ? row.last : (d['1h'] && d['1h'].price);
+      this.aiBusy = true; this.aiError = null; this.drawForecast();
+      try {
+        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, context: { change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, language: this.app.lang });
+        const store = this.aiStore();
+        store[key + '|' + horizon] = r;
+        const keys = Object.keys(store).sort((a, b) => (store[b].createdAt || '').localeCompare(store[a].createdAt || ''));
+        for (const k of keys.slice(30)) delete store[k];
+        LS.set('tkt_ai', store);
+      } catch (e) { this.aiError = e.message; }
+      finally { this.aiBusy = false; if (this.fc.key === key) this.drawForecast(); }
+    }
+    aiDrawLevels() {
+      const key = this.fc.key, r = key && this.aiStore()[key + '|' + (this.aiHorizon || 'intraday')];
+      const p = this.app.active; if (!r || !p) return;
+      const list = p.drawings(), now = Math.floor(Date.now() / 1000);
+      for (const v of r.analysis.key_levels.support) list.push({ id: window.TKChart.newUid(), tool: 'hline', a: { time: now, price: v }, color: '#8fd3a7' });
+      for (const v of r.analysis.key_levels.resistance) list.push({ id: window.TKChart.newUid(), tool: 'hline', a: { time: now, price: v }, color: '#f09a9a' });
+      this.app.saveDrawings(p.key, list);
+      this.app.toast(this.t('ai_drawn'));
+    }
+
     /** Optional second opinion: TradingView's free technical-analysis widget for the same symbol. */
     loadTvTechnicals() {
       const box = $('[data-dock-panel="forecast"] [data-fc-tvbox]'); if (!box || !this.fc.key) return;

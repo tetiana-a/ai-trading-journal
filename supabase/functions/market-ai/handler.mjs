@@ -1,0 +1,172 @@
+/**
+ * market-ai — Claude market analysis for the Pro Terminal.
+ * The browser sends the symbol and the terminal's own technical summary; Claude
+ * searches current news (web search tool) and returns a structured, cited view.
+ * ANTHROPIC_API_KEY stays in Supabase secrets; only signed-in journal users can call it.
+ */
+export const PRICES = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40] };
+export const SEARCH_USD = 0.01;
+const SYMBOL = /^[A-Z0-9]{2,20}$/;
+const TFS = ['5m', '15m', '30m', '1h', '5h', '1D', '1W', '1M'];
+const VERDICTS = ['strong_buy', 'buy', 'neutral', 'sell', 'strong_sell'];
+
+export function estimateCost(model, usage) {
+  const [pin, pout] = PRICES[model] || PRICES['claude-sonnet-5-5'];
+  const inTok = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0) * 0.1;
+  const searches = (usage.server_tool_use && usage.server_tool_use.web_search_requests) || 0;
+  return +(inTok * pin / 1e6 + (usage.output_tokens || 0) * pout / 1e6 + searches * SEARCH_USD).toFixed(4);
+}
+
+/** Keep only what the prompt needs from the browser payload; reject anything odd. */
+export function cleanInput(body) {
+  const fail = m => Object.assign(new Error(m), { status: 400, code: 'BAD_INPUT' });
+  const symbol = String(body.symbol || '').toUpperCase();
+  if (!SYMBOL.test(symbol)) throw fail('Неверный символ.');
+  const market = body.market === 'futures' ? 'futures' : 'spot';
+  const horizon = body.horizon === 'swing' ? 'swing' : 'intraday';
+  const price = Number(body.price);
+  if (!(price > 0)) throw fail('Нет текущей цены.');
+  const tech = {};
+  for (const tf of TFS) {
+    const t = body.technical && body.technical[tf];
+    if (!t) continue;
+    const num = v => (Number.isFinite(+v) ? +(+v).toPrecision(8) : null);
+    tech[tf] = {
+      summary: VERDICTS.includes(t.summary) ? t.summary : 'neutral', buy: num(t.buy), sell: num(t.sell),
+      rsi: num(t.rsi), macd: num(t.macd), adx: num(t.adx), atr: num(t.atr), ma50: num(t.ma50), ma200: num(t.ma200),
+      pivot: num(t.pivot), r1: num(t.r1), s1: num(t.s1)
+    };
+  }
+  const closes = Array.isArray(body.closes) ? body.closes.slice(-80).map(Number).filter(Number.isFinite) : [];
+  const ctx = {};
+  for (const k of ['change24', 'volume24Usd', 'high24', 'low24']) if (Number.isFinite(+(body.context || {})[k])) ctx[k] = +body.context[k];
+  return { symbol, market, horizon, price, tech, closes, closesTf: TFS.includes(body.closesTf) ? body.closesTf : '1h', context: ctx, language: body.language === 'en' ? 'en' : 'ru' };
+}
+
+export function buildPrompt(input, today) {
+  const lang = input.language === 'en' ? 'English' : 'Russian';
+  const system = `You are a senior crypto market analyst working for a professional trader. Today is ${today}.
+Use the web_search tool to find what moved or may move ${input.symbol} recently: news from the last 72 hours about this asset, crypto-wide flows (spot ETF flows, exchange flows, funding/liquidations if reported), regulation, hacks/unlocks/listings, and macro events (Fed, CPI, jobs, yields, DXY) for the next 7 days. Prefer primary and reputable sources.
+Combine the news with the technical data the user provides (computed from Binance candles). Be calibrated: probabilities must reflect real uncertainty, and say so when news and technicals disagree. Never promise outcomes. This is analysis, not financial advice.
+Write all text in ${lang}. Answer with ONE JSON object only, no markdown, exactly this shape:
+{"bias":"bullish|bearish|neutral","confidence":0-100,"horizon":"string","summary":"2-4 sentences","technical_view":"string","news_view":"string",
+"scenarios":[{"name":"base|bull|bear","probability":0-100,"description":"string","trigger":"string","target":number|null,"invalidation":number|null}],
+"key_levels":{"support":[number],"resistance":[number]},
+"news":[{"title":"string","source":"string","url":"string","date":"YYYY-MM-DD","impact":"positive|negative|neutral","why":"string"}],
+"risks":["string"],"upcoming_events":[{"date":"YYYY-MM-DD","event":"string"}]}
+Scenario probabilities must sum to 100. Only list news you actually found with web_search, with their real URLs.`;
+  const user = `Asset: ${input.symbol} (${input.market === 'futures' ? 'Binance USDT-M perpetual' : 'Binance spot'}), price ${input.price}.
+Horizon: ${input.horizon === 'swing' ? 'swing, 1-2 weeks' : 'intraday to 2 days'}.
+24h context: ${JSON.stringify(input.context)}
+Technical summary per timeframe (Investing.com-style: summary of 12 MAs + 12 oscillators; buy/sell = counts):
+${JSON.stringify(input.tech)}
+Last ${input.closes.length} closes on ${input.closesTf}: ${input.closes.join(',')}`;
+  return { system, user };
+}
+
+/** Pull the JSON verdict and the list of pages Claude actually searched. */
+export function parseResponse(content) {
+  const sources = [], seen = new Set();
+  let text = '';
+  for (const block of content || []) {
+    if (block.type === 'text') text += block.text;
+    if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {
+      for (const r of block.content) if (r.type === 'web_search_result' && r.url && !seen.has(r.url)) { seen.add(r.url); sources.push({ title: String(r.title || r.url).slice(0, 200), url: r.url, age: r.page_age || null }); }
+    }
+  }
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) throw Object.assign(new Error('Claude вернул ответ не в JSON. Повтори запрос.'), { status: 502, code: 'AI_FORMAT' });
+  let data;
+  try { data = JSON.parse(text.slice(a, b + 1)); } catch { throw Object.assign(new Error('Claude вернул повреждённый JSON. Повтори запрос.'), { status: 502, code: 'AI_FORMAT' }); }
+  const s = v => (typeof v === 'string' ? v.slice(0, 1500) : '');
+  const n = v => (Number.isFinite(+v) && v !== null && v !== '' ? +v : null);
+  const urls = new Set(sources.map(x => x.url));
+  const analysis = {
+    bias: ['bullish', 'bearish', 'neutral'].includes(data.bias) ? data.bias : 'neutral',
+    confidence: Math.max(0, Math.min(100, Math.round(n(data.confidence) || 0))),
+    horizon: s(data.horizon), summary: s(data.summary), technical_view: s(data.technical_view), news_view: s(data.news_view),
+    scenarios: (Array.isArray(data.scenarios) ? data.scenarios : []).slice(0, 4).map(x => ({ name: s(x.name), probability: Math.max(0, Math.min(100, Math.round(n(x.probability) || 0))), description: s(x.description), trigger: s(x.trigger), target: n(x.target), invalidation: n(x.invalidation) })),
+    key_levels: { support: ((data.key_levels || {}).support || []).map(n).filter(v => v > 0).slice(0, 6), resistance: ((data.key_levels || {}).resistance || []).map(n).filter(v => v > 0).slice(0, 6) },
+    // a news link is kept only if it is one of the pages the search really returned
+    news: (Array.isArray(data.news) ? data.news : []).slice(0, 10).map(x => ({ title: s(x.title), source: s(x.source), url: urls.has(x.url) ? x.url : null, date: s(x.date).slice(0, 10), impact: ['positive', 'negative', 'neutral'].includes(x.impact) ? x.impact : 'neutral', why: s(x.why) })),
+    risks: (Array.isArray(data.risks) ? data.risks : []).slice(0, 8).map(s),
+    upcoming_events: (Array.isArray(data.upcoming_events) ? data.upcoming_events : []).slice(0, 8).map(x => ({ date: s(x.date).slice(0, 10), event: s(x.event) }))
+  };
+  return { analysis, sources: sources.slice(0, 25) };
+}
+
+export function providerFailure(status, body) {
+  const msg = String((body && body.error && body.error.message) || '');
+  let code = 'AI_PROVIDER_ERROR', message = 'Claude API отклонил запрос (' + status + ').';
+  if (status === 401) { code = 'AI_INVALID_KEY'; message = 'Claude API не принимает ключ (401). Проверь ANTHROPIC_API_KEY в Secrets Supabase.'; }
+  else if (/credit balance/i.test(msg)) { code = 'AI_CREDITS'; message = 'На балансе Claude API нет кредитов. Пополни баланс в Claude Console → Billing (подписка Claude Pro не оплачивает API).'; }
+  else if (/web.?search/i.test(msg) && /enable|allow|disabled/i.test(msg)) { code = 'AI_SEARCH_DISABLED'; message = 'Поиск в интернете выключен для API-организации. Включи Web search в Claude Console → Settings → Privacy.'; }
+  else if (status === 403) { code = 'AI_PERMISSION'; message = 'Claude API запретил доступ (403). Проверь права ключа.'; }
+  else if (status === 404) { code = 'AI_MODEL'; message = 'Модель недоступна для этого ключа. Проверь CLAUDE_MODEL.'; }
+  else if (status === 429) { code = 'AI_RATE_LIMIT'; message = 'Лимит запросов Claude API. Подожди минуту.'; }
+  else if (status === 529 || status >= 500) { code = 'AI_UNAVAILABLE'; message = 'Claude API временно перегружен. Повтори через минуту.'; }
+  else if (status === 400 && msg) message = 'Claude API: ' + msg.slice(0, 300);
+  return Object.assign(new Error(message), { status: 502, code });
+}
+
+export function createHandler({ env, fetchImpl = fetch, now = () => new Date() }) {
+  const recent = new Map();
+  return async request => {
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+    const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+    if (request.method === 'OPTIONS') return reply({ ok: true });
+    if (request.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
+    const fail = (message, status = 400, code = 'MARKET_AI') => Object.assign(new Error(message), { status, code });
+    try {
+      const authorization = request.headers.get('Authorization') || '';
+      if (!/^Bearer\s+\S+$/.test(authorization)) throw fail('Войди в журнал по email.', 401);
+      const base = env('SUPABASE_URL'), anon = env('SUPABASE_ANON_KEY');
+      if (!base || !anon) throw fail('Сервер Supabase не настроен.', 503);
+      const auth = await fetchImpl(base + '/auth/v1/user', { headers: { apikey: anon, Authorization: authorization }, signal: AbortSignal.timeout(12000) });
+      if (!auth.ok) throw fail('Сессия истекла. Войди снова.', 401);
+      const user = await auth.json();
+      if (!user.id || user.is_anonymous) throw fail('Нужен подтверждённый аккаунт.', 401);
+      const raw = await request.text();
+      if (raw.length > 24000) throw fail('Запрос слишком большой.', 413);
+      let body; try { body = JSON.parse(raw); } catch { throw fail('Неверный формат запроса.'); }
+      const apiKey = (env('ANTHROPIC_API_KEY') || '').trim();
+      const model = (env('CLAUDE_MODEL') || '').trim() || 'claude-sonnet-5-5';
+      const searches = Math.max(1, Math.min(10, parseInt(env('CLAUDE_SEARCHES') || '5', 10) || 5));
+      if (body.action === 'status') return reply({ configured: !!apiKey, provider: 'anthropic', model, searches, price: PRICES[model] || null });
+      if (!apiKey) throw fail('Добавь ANTHROPIC_API_KEY в Secrets Supabase (Edge Functions → Secrets).', 503, 'AI_NOT_CONFIGURED');
+      const t = now().getTime(), list = (recent.get(user.id) || []).filter(x => t - x < 3600000);
+      const perHour = Math.max(1, parseInt(env('CLAUDE_PER_HOUR') || '20', 10) || 20);
+      if (list.length >= perHour) throw fail('Лимит ' + perHour + ' анализов в час. Подожди немного.', 429, 'RATE_LIMIT');
+      const input = cleanInput(body);
+      list.push(t); recent.set(user.id, list);
+      const { system, user: prompt } = buildPrompt(input, now().toISOString().slice(0, 10));
+      const messages = [{ role: 'user', content: prompt }];
+      const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, server_tool_use: { web_search_requests: 0 } };
+      let content = [];
+      for (let round = 0; round < 3; round++) {
+        let res;
+        try {
+          res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+            method: 'POST', signal: AbortSignal.timeout(120000),
+            headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+            body: JSON.stringify({ model, max_tokens: 4000, system, messages, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: searches }] })
+          });
+        } catch (e) { throw fail('Claude API не ответил вовремя. Повтори.', 504, 'AI_TIMEOUT'); }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw providerFailure(res.status, data);
+        const u = data.usage || {};
+        for (const k of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']) usage[k] += u[k] || 0;
+        usage.server_tool_use.web_search_requests += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
+        content = content.concat(data.content || []);
+        if (data.stop_reason !== 'pause_turn') break;
+        messages.push({ role: 'assistant', content: data.content });
+      }
+      const parsed = parseResponse(content);
+      console.log(JSON.stringify({ event: 'market_ai', user: user.id, symbol: input.symbol, model, usage }));
+      return reply(Object.assign(parsed, { model, symbol: input.symbol, horizon: input.horizon, price: input.price, createdAt: now().toISOString(), usage, costUsd: estimateCost(model, usage) }));
+    } catch (e) {
+      if (!e.status) console.error(JSON.stringify({ event: 'market_ai_error', message: String(e && e.message) }));
+      return reply({ error: e.status ? e.message : 'Внутренняя ошибка анализа.', code: e.code || 'INTERNAL' }, e.status || 500);
+    }
+  };
+}
