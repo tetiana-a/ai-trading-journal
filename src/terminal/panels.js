@@ -808,7 +808,7 @@
       try {
         await Promise.all(TFS.map(async ([tf, base]) => {
           try {
-            let bars = await F.klines(s.market, s.symbol, base, { limit: tf === '5h' ? 1000 : 300 });
+            let bars = await F.klines(s.market, s.symbol, base, { limit: tf === '5h' || tf === '1h' ? 1000 : 300 }); // 1h: more history for the auto levels
             if (tf === '5h') bars = K.aggregateBars(bars, K.parseInterval('5h'));
             this.fc.data[tf] = window.TKForecast.technicalSummary(bars);
             if (tf === '1h' || tf === '1D') {
