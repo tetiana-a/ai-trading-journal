@@ -57,7 +57,7 @@ describe('macro (Polymarket)', () => {
     { topic: 'gold', event: 'Gold (GC) end of December', question: 'Gold dip to 3500?', yes: 0.595, volume: 1.5e5 }
   ];
   test('topics depend on the asset', () => {
-    expect(M.topicsFor('XAUUSDT')).toContain('gold');
+    expect(M.topicsFor('XAUUSDT').slice(0, 2)).toEqual(['fed', 'gold']);
     expect(M.topicsFor('XAUUSDT')).not.toContain('crypto');
     expect(M.topicsFor('BTCUSDT')).toContain('crypto');
   });
@@ -116,4 +116,8 @@ describe('accuracy', () => {
     expect(s[0].avgEdge).toBeCloseTo((1 - 1 + 2 + 2) / 4, 10);
     expect(s[0].brier).toBeCloseTo((0.09 + 0.49 + 0.04 + 0.09) / 4, 10);
   });
+});
+test('macro: at most two events per topic so every topic gets a slot', () => {
+  const ms = ['A', 'B', 'C'].map((e, i) => ({ topic: 'inflation', event: e, question: e, yes: 0.5, volume: 1e6 - i })).concat([{ topic: 'gold', event: 'G', question: 'G', yes: 0.5, volume: 10 }]);
+  expect(M.groupEvents(ms, M.topicsFor('XAUUSDT'), 6, 4).map(e => e.title)).toEqual(['G', 'A', 'B']);
 });

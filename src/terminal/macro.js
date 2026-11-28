@@ -14,11 +14,11 @@
 
   /** Which topics matter for the symbol, in display order. */
   function topicsFor(symbol) {
-    return METAL.test(String(symbol || '')) ? ['fed', 'inflation', 'gold', 'growth'] : ['fed', 'crypto', 'inflation', 'growth'];
+    return METAL.test(String(symbol || '')) ? ['fed', 'gold', 'inflation', 'growth'] : ['fed', 'crypto', 'inflation', 'growth'];
   }
 
   /** Group markets into events, outcomes sorted by probability. */
-  function groupEvents(markets, topics, maxEvents, maxOutcomes) {
+  function groupEvents(markets, topics, maxEvents, maxOutcomes, perTopic) {
     const by = new Map();
     for (const m of markets || []) {
       if (topics && !topics.includes(m.topic)) continue;
@@ -34,6 +34,7 @@
     return [...by.values()]
       .map(e => Object.assign(e, { items: e.items.sort((a, b) => b.p - a.p).slice(0, maxOutcomes || 4) }))
       .sort((a, b) => order(a.topic) - order(b.topic) || b.volume - a.volume)
+      .filter((e, i, arr) => arr.slice(0, i).filter(x => x.topic === e.topic).length < (perTopic || 2)) // at most 2 events per topic, so every topic is seen
       .slice(0, maxEvents || 8);
   }
 
