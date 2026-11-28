@@ -111,3 +111,15 @@ test('derivatives and Polymarket context are whitelisted, sanitised and reach th
   const plain = buildPrompt(cleanInput({ symbol: 'ETHUSDT', price: 3000 }), '2026-11-28');
   assert.match(plain.user, /positioning: n\/a/);
 });
+test('algorithmic levels are validated and passed to Claude', async () => {
+  const { buildPrompt } = await import('../supabase/functions/market-ai/handler.mjs');
+  const inp = cleanInput({ symbol: 'XAUUSDT', market: 'futures', price: 3660, levels: [
+    { tf: '1h', type: 'resistance', price: 3700, lo: 3695, hi: 3705, strength: 4, touches: 5 },
+    { tf: '1D', type: 'support_flip', price: 3500, lo: 3480, hi: 3520, strength: 9, touches: 3 },
+    { tf: '5m', type: 'support', price: 1, lo: 1, hi: 1, strength: 1 }, { tf: '1h', type: 'evil', price: 1, lo: 1, hi: 1 }, { tf: '1h', type: 'support', price: 10, lo: 12, hi: 11 }] });
+  assert.equal(inp.levels.length, 2);
+  assert.equal(inp.levels[1].strength, 5);
+  const p = buildPrompt(inp, '2026-11-28');
+  assert.match(p.user, /support\/resistance zones from the terminal.*"price":3700/);
+  assert.match(p.system, /algorithmic support\/resistance zones when you set key_levels/);
+});

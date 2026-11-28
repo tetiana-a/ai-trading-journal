@@ -178,7 +178,7 @@
       return (def ? def.name : o.ind.id) + '(' + Object.values(o.ind.params || {}).filter(v => typeof v !== 'string' || v.length < 8).join(',') + ')' + (o.ind.out && def && def.outputs.length > 1 ? '.' + o.ind.out : '');
     }
     /** Alert builder. Pre-fills the active chart's symbol and price. */
-    alertDialog(edit) {
+    alertDialog(edit, preset) {
       const t = this.t, app = this.app, p = app.active;
       const price = p && p.display && p.display.bars.length ? (p.display.bars[p.display.bars.length - 1].close || 0) : 0;
       const a = edit ? JSON.parse(JSON.stringify(edit)) : {
@@ -187,6 +187,7 @@
         message: '{{ticker}} {{close}} — {{name}}', ch: { popup: true, sound: true, browser: true, webhook: !!app.settings.webhookUrl, telegram: !!app.settings.tgToken },
         wl: { listId: this.wl.active, mode: 'up', x: 5, n: 15 }, status: 'active', fires: 0, created: Date.now()
       };
+      if (!edit && preset) Object.assign(a, preset);
       const indOptions = I.REGISTRY.filter(d => !d.script).map(d => '<option value="' + d.id + '">' + esc(d.name) + '</option>').join('');
       const operand = (o, side, k) => {
         const typeSel = '<select data-o="t" data-side="' + side + '" data-k="' + k + '">' + ['price', 'value', 'ind'].map(x => '<option value="' + x + '"' + (o.t === x ? ' selected' : '') + '>' + t('operand_' + x) + '</option>').join('') + '</select>';
@@ -800,7 +801,7 @@
       if (!force && this.fc.key === key && Object.keys(this.fc.data).length) { this.drawForecast(); return; }
       if (this.fcBusy) return;
       this.fcBusy = true;
-      if (this.fc.key !== key) { this.fc.data = {}; this.fc.key = key; this.tvLoaded = false; this.fc.closes = {}; }
+      if (this.fc.key !== key) { this.fc.data = {}; this.fc.key = key; this.tvLoaded = false; this.fc.closes = {}; this.fc.levels = {}; }
       this.drawForecast(true);
       const s = K.parseSymbol(key);
       const TFS = [['5m', '5m'], ['15m', '15m'], ['30m', '30m'], ['1h', '1h'], ['5h', '1h'], ['1D', '1d'], ['1W', '1w'], ['1M', '1M']];
@@ -810,7 +811,10 @@
             let bars = await F.klines(s.market, s.symbol, base, { limit: tf === '5h' ? 1000 : 300 });
             if (tf === '5h') bars = K.aggregateBars(bars, K.parseInterval('5h'));
             this.fc.data[tf] = window.TKForecast.technicalSummary(bars);
-            if (tf === '1h' || tf === '1D') { this.fc.closes = this.fc.closes || {}; this.fc.closes[tf] = bars.slice(-80).map(b => +b.close.toPrecision(8)); }
+            if (tf === '1h' || tf === '1D') {
+              this.fc.closes = this.fc.closes || {}; this.fc.closes[tf] = bars.slice(-80).map(b => +b.close.toPrecision(8));
+              this.fc.levels = this.fc.levels || {}; this.fc.levels[tf] = window.TKAnalysis.autoLevels(bars, { perSide: 4, sessions: tf === '1h' });
+            }
           } catch (e) { this.fc.data[tf] = { error: e.message }; }
         }));
         this.fc.updated = Date.now();
@@ -831,8 +835,31 @@
       await Promise.all(jobs);
       if (this.fc.key === key && this.app.ui.dock === 'forecast') this.drawForecast();
     }
+    /** Nearest algorithmic zones for Claude: three on each side, from the 1h and 1D charts. */
+    aiLevels() {
+      const out = [], L = this.fc.levels || {};
+      for (const tf of ['1h', '1D']) {
+        if (!L[tf]) continue;
+        for (const side of ['support', 'resistance']) L[tf].levels.filter(z => z.type === side).sort((a, b) => Math.abs(a.distAtr) - Math.abs(b.distAtr)).slice(0, 3)
+          .forEach(z => out.push({ tf, type: z.flip ? side + '_flip' : side, price: +z.price.toPrecision(8), lo: +z.lo.toPrecision(8), hi: +z.hi.toPrecision(8), strength: z.strength, touches: z.touches }));
+      }
+      return out;
+    }
+    levelsHtml() {
+      const t = this.t, L = this.fc.levels || {}, tfs = ['1h', '1D'].filter(tf => L[tf] && L[tf].levels.length);
+      if (!tfs.length) return '';
+      const row = (z, L1, tf) => '<tr class="' + (z.flip ? 'flip' : z.type) + '"><td>' + (z.flip ? '⇄' : z.type === 'support' ? 'S' : 'R') + '</td><td class="mono"><b>' + K.fmtPrice(z.price) + '</b><small class="muted"> ' + K.fmtPrice(z.lo) + '–' + K.fmtPrice(z.hi) + '</small></td>' +
+        '<td class="mono ' + (z.distPct >= 0 ? 'up' : 'down') + '">' + (z.distPct >= 0 ? '+' : '') + z.distPct.toFixed(2) + '%<small class="muted"> ' + Math.abs(z.distAtr).toFixed(1) + ' ATR</small></td>' +
+        '<td class="lv-stars">' + '★'.repeat(z.strength) + '<span>' + '★'.repeat(5 - z.strength) + '</span></td><td class="muted">' + z.touches + '× · ' + t('lv_rej') + ' ' + z.rejections + (z.tags.length ? ' · ' + esc(z.tags.join(' ')) : '') + '</td>' +
+        '<td><button type="button" data-lv-alert="' + z.price + '" data-lv-dir="' + (z.price > L1.price ? 'up' : 'down') + '" title="' + esc(t('lv_alert')) + '">⏰</button></td></tr>';
+      return '<section class="tk-lv"><h4>📐 ' + t('lv_title') + ' <button type="button" data-lv-chart>' + t('lv_show') + '</button></h4><div class="tk-lv-grid">' + tfs.map(tf => {
+        const L1 = L[tf];
+        return '<div><div class="tk-lv-h">' + tf + ' · ' + t('lv_price') + ' <b class="mono">' + K.fmtPrice(L1.price) + '</b> · ATR ' + K.fmtPrice(L1.atr) + '</div><table class="tk-table"><tbody>' + L1.levels.map(z => row(z, L1, tf)).join('') + '</tbody></table>' +
+          (L1.key.length ? '<p class="tk-hint">' + L1.key.map(k => k.name + ' ' + K.fmtPrice(k.price)).join(' · ') + '</p>' : '') + '</div>';
+      }).join('') + '</div><p class="tk-hint">' + t('lv_note') + '</p></section>';
+    }
     insightHtml() {
-      const t = this.t, key = this.fc.key; let h = '';
+      const t = this.t, key = this.fc.key; let h = this.levelsHtml();
       if (window.TKDerivs && key) {
         const dv = this.dv && this.dv.key === key ? this.dv : null;
         if (dv && dv.data) h += window.TKDerivs.html(dv.data, t, K, K.parseSymbol(key).symbol);
@@ -881,6 +908,8 @@
         else if (b.hasAttribute('data-ai-check')) this.aiStatus(true);
         else if (b.hasAttribute('data-fc-refresh')) this.loadForecast(true);
         else if (b.hasAttribute('data-fc-tv')) this.loadTvTechnicals();
+        else if (b.hasAttribute('data-lv-alert')) this.alertDialog(null, { name: t('lv_alert_name') + ' ' + K.fmtPrice(+b.dataset.lvAlert), symbol: this.fc.key, conds: [{ l: { t: 'price' }, op: b.dataset.lvDir === 'up' ? 'crossUp' : 'crossDown', r: { t: 'value', v: +b.dataset.lvAlert } }] });
+        else if (b.hasAttribute('data-lv-chart')) { const p = this.app.active; if (p) { if (p.ds && p.ds.key !== this.fc.key) this.app.setSymbol(this.fc.key, p); p.setOverlay('levels', true); this.app.toast(t('lv_on_chart')); } }
         else if (b.hasAttribute('data-acc-check')) window.TKAccuracy.evaluatePending(20).then(() => this.drawForecast());
         else if (b.hasAttribute('data-acc-csv')) this.app.download('forecast_accuracy.csv', window.TKAccuracy.csv(K), 'text/csv');
         else if (b.hasAttribute('data-acc-clear')) { if (confirm(t('acc_clear_q'))) { window.TKAccuracy.clear(); this.drawForecast(); } }
@@ -947,7 +976,7 @@
       this.aiBusy = true; this.aiError = null; this.drawForecast();
       try {
         if (this.metals && !this.metals.loadedAt && /^(XAU|XAG|XPT|XPD|COPPER|PAXG|XAUT)USDT$/.test(s.symbol)) await this.metals.load().catch(() => {});
-        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, derivs: this.dv && this.dv.key === key && window.TKDerivs ? window.TKDerivs.aiContext(this.dv.data) : {}, events: this.pm && this.pm.data && window.TKMacro ? window.TKMacro.aiEvents(this.pm.data.markets, s.symbol, 12) : [], context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
+        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, derivs: this.dv && this.dv.key === key && window.TKDerivs ? window.TKDerivs.aiContext(this.dv.data) : {}, levels: this.aiLevels(), events: this.pm && this.pm.data && window.TKMacro ? window.TKMacro.aiEvents(this.pm.data.markets, s.symbol, 12) : [], context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
         const store = this.aiStore();
         store[key + '|' + horizon] = r;
         if (window.TKAccuracy) window.TKAccuracy.add(window.TKAccuracy.fromAi(r, key, horizon, window.TKAccuracy.bandFrom(fc.data, horizon), Date.now()));

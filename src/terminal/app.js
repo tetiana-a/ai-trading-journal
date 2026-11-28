@@ -335,11 +335,12 @@
       const ov = p.state.overlays;
       const chk = (k, label) => '<label class="tk-chk"><input type="checkbox" data-ov="' + k + '"' + (ov[k] ? ' checked' : '') + '> ' + esc(this.t(label)) + '</label>';
       const html = chk('volume', 'ov_volume') + chk('vp', 'ov_vp') + '<label class="tk-sub">' + this.t('ov_vp_rows') + ' <input type="number" min="8" max="120" data-vprows value="' + (ov.vpRows || 24) + '"></label>' +
-        chk('tpo', 'ov_tpo') + chk('footprint', 'ov_footprint') + chk('candles', 'ov_candles') + chk('patterns', 'ov_patterns') + chk('autofib', 'ov_autofib') +
+        chk('tpo', 'ov_tpo') + chk('footprint', 'ov_footprint') + chk('candles', 'ov_candles') + chk('patterns', 'ov_patterns') + chk('autofib', 'ov_autofib') + chk('levels', 'ov_levels') + '<label class="tk-sub">' + this.t('ov_levels_n') + ' <input type="number" min="1" max="10" data-levelsn value="' + (ov.levelsN || 4) + '"></label>' +
         '<p class="tk-hint">' + esc(this.t('heuristic_note')) + '</p><h4>' + this.t('scale') + '</h4><div class="tk-seg">' + ['normal', 'log', 'percent', 'indexed'].map(s => '<button type="button" data-scale="' + s + '"' + (p.state.scale === s ? ' class="on"' : '') + '>' + this.t('scale_' + s) + '</button>').join('') + '</div>';
       const pop = this.popover(anchor, html);
       pop.addEventListener('change', e => {
         if (e.target.dataset.ov) p.setOverlay(e.target.dataset.ov, e.target.checked);
+        if (e.target.hasAttribute('data-levelsn')) { ov.levelsN = Math.max(1, Math.min(10, +e.target.value || 4)); p.refreshAnalysis(); this.persist(); }
         if (e.target.hasAttribute('data-vprows')) { ov.vpRows = Math.max(8, Math.min(120, +e.target.value || 24)); p.vpKey = null; p.overlay.refresh(); this.persist(); }
       });
       pop.addEventListener('click', e => { const b = e.target.closest('[data-scale]'); if (!b) return; p.state.scale = b.dataset.scale; p.applyScale(); pop.querySelectorAll('[data-scale]').forEach(x => x.classList.toggle('on', x === b)); this.persist(); });

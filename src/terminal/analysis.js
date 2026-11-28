@@ -114,6 +114,140 @@
     return { from: a, to: b, levels: (ratios || FIB_RATIOS).map(r => ({ ratio: r, price: b.price + (a.price - b.price) * r })) };
   }
 
+  /* ---------- automatic support / resistance zones ---------- */
+
+  /** Wilder-style average true range over the last `n` bars (simple mean, robust for short series). */
+  function avgTrueRange(bars, n) {
+    n = Math.min(n || 14, bars.length - 1);
+    if (n < 1) return bars.length ? bars[0].high - bars[0].low : 0;
+    let s = 0;
+    for (let i = bars.length - n; i < bars.length; i++) { const b = bars[i], pc = bars[i - 1].close; s += Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc)); }
+    return s / n;
+  }
+  /** Psychological step for a price: 3660 → 100, 59 000 → 1000, 2.15 → 0.1. */
+  function roundStep(price) { return price > 0 ? Math.pow(10, Math.floor(Math.log10(price)) - 1) : 1; }
+
+  /** Previous day / week high-low (and the current day's open) from intraday bars, by UTC calendar. */
+  function sessionLevels(bars) {
+    const out = [];
+    if (bars.length < 3) return out;
+    const step = bars[bars.length - 1].time - bars[bars.length - 2].time;
+    if (!(step > 0 && step < 86400)) return out;
+    const group = keyOf => {
+      const map = new Map();
+      for (const b of bars) { const k = keyOf(b.time); const g = map.get(k); if (!g) map.set(k, { hi: b.high, lo: b.low, open: b.open }); else { if (b.high > g.hi) g.hi = b.high; if (b.low < g.lo) g.lo = b.low; } }
+      return [...map.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]);
+    };
+    const days = group(t => Math.floor(t / 86400));
+    if (days.length >= 2) { const d = days[days.length - 2]; out.push({ name: 'PDH', price: d.hi }, { name: 'PDL', price: d.lo }, { name: 'DO', price: days[days.length - 1].open }); }
+    const weeks = group(t => Math.floor((t / 86400 + 3) / 7)); // weeks start on Monday
+    if (weeks.length >= 2) { const w = weeks[weeks.length - 2]; out.push({ name: 'PWH', price: w.hi }, { name: 'PWL', price: w.lo }); }
+    return out;
+  }
+
+  /**
+   * Automatic support / resistance zones, built the way a discretionary trader marks a chart:
+   *  1. swing highs and lows on three scales (minor, intermediate, major pivots);
+   *  2. pivots closer than half an ATR are merged into one zone;
+   *  3. each zone is scored by how many times price turned there, how strongly it moved
+   *     away (in ATR), volume on the turning bars, how recent the touches are, wick rejections,
+   *     role reversal (old resistance became support or the other way), and confluence with
+   *     a round number, the volume-profile POC or the previous day / week high-low;
+   *  4. the zones nearest to the price on each side are kept, strength 1–5.
+   * Levels are context for decisions, not signals.
+   */
+  function autoLevels(bars, opts) {
+    opts = opts || {};
+    const N = Math.min(bars.length, opts.lookback || 1000), off = bars.length - N, src = bars.slice(off);
+    const out = { atr: 0, tol: 0, price: NaN, levels: [], key: [] };
+    if (N < 30) return out;
+    const last = src[N - 1], price = last.close, atr = avgTrueRange(src, 14) || (last.high - last.low) || price * 0.001;
+    const tol = Math.max(atr * (opts.tolAtr || 0.4), price * 0.0004);
+    Object.assign(out, { atr, tol, price });
+    const vols = src.map(b => b.volume || 0).filter(v => v > 0).sort((a, b) => a - b), medVol = vols.length ? vols[vols.length >> 1] : 0;
+    // 1. pivots on three scales; the larger scale wins when a bar is a pivot on several
+    const byIndex = new Map();
+    [[3, 1], [8, 2], [20, 3.2]].forEach(([k, w]) => {
+      const pv = pivots(src, k, k);
+      for (const [list, type] of [[pv.highs, 'H'], [pv.lows, 'L']]) for (const p of list) {
+        const id = p.i + type, prev = byIndex.get(id);
+        if (!prev || prev.w < w) byIndex.set(id, { i: p.i, price: p.price, type, w });
+      }
+    });
+    const pts = [...byIndex.values()];
+    if (!pts.length) return out;
+    for (const p of pts) {
+      // reaction: how far price travelled away from the pivot in the next 20 bars, in ATR
+      let ext = p.price;
+      for (let k = p.i + 1; k <= Math.min(N - 1, p.i + 20); k++) ext = p.type === 'H' ? Math.min(ext, src[k].low) : Math.max(ext, src[k].high);
+      p.react = Math.min(6, Math.abs(p.price - ext) / atr);
+      p.vol = medVol > 0 ? Math.min(3, (src[p.i].volume || 0) / medVol) : 1;
+      p.rec = 0.35 + 0.65 * Math.exp(-(N - 1 - p.i) / (N * 0.45));
+    }
+    // 2. cluster by price
+    pts.sort((a, b) => a.price - b.price);
+    const zones = [];
+    for (const p of pts) {
+      const z = zones[zones.length - 1];
+      if (z && p.price - z.center <= tol) { z.m.push(p); z.center = z.m.reduce((s, q) => s + q.price * q.w, 0) / z.m.reduce((s, q) => s + q.w, 0); }
+      else zones.push({ m: [p], center: p.price });
+    }
+    // 3. score
+    const poc = (() => { try { const vp = volumeProfile(src, Math.max(0, N - 300), N - 1, 48); return vp ? vp.pocPrice : NaN; } catch (_) { return NaN; } })();
+    const sess = opts.sessions === false ? [] : sessionLevels(src);
+    const step = roundStep(price);
+    for (const z of zones) {
+      let lo = Math.min(...z.m.map(q => q.price)), hi = Math.max(...z.m.map(q => q.price));
+      const half = tol * 0.5; lo = Math.max(lo, z.center - half); hi = Math.min(hi, z.center + half);
+      if (hi - lo < atr * 0.12) { lo = z.center - atr * 0.06; hi = z.center + atr * 0.06; }
+      let score = 0;
+      for (const q of z.m) score += q.w * (1 + q.react / 2) * Math.sqrt(q.vol || 1) * q.rec;
+      // wick rejections: a bar pokes into the zone and closes back outside (counted at most once per 3 bars)
+      let rej = 0, lastRej = -9;
+      for (let k = 0; k < N; k++) {
+        const b = src[k];
+        if (k - lastRej < 3) continue;
+        if ((b.high >= lo && b.high <= hi + tol * 0.25 && b.close < lo) || (b.low <= hi && b.low >= lo - tol * 0.25 && b.close > hi)) { rej++; lastRej = k; }
+      }
+      score += Math.min(rej, 12) * 0.35;
+      // role reversal: the zone first acted one way, price then closed through it, and later it acted the other way
+      const ms = z.m.slice().sort((a, b) => a.i - b.i), first = ms[0];
+      let flip = false;
+      for (const q of ms) {
+        if (q.type === first.type) continue;
+        for (let k = first.i + 1; k < q.i; k++) if (first.type === 'H' ? src[k].close > hi : src[k].close < lo) { flip = true; break; }
+        if (flip) break;
+      }
+      if (flip) score += 1.5;
+      const tags = [];
+      // a round number only counts when it sits inside the zone and close to its centre
+      const mult = Math.round(z.center / step) * step;
+      if (mult >= lo && mult <= hi && Math.abs(mult - z.center) <= step * 0.2) { const major = Math.abs(Math.round(mult / (step * 5)) * step * 5 - mult) < step * 1e-6; score += major ? 1 : 0.5; tags.push(major ? 'round+' : 'round'); }
+      if (isFinite(poc) && poc >= lo - tol * 0.3 && poc <= hi + tol * 0.3) { score += 1; tags.push('POC'); }
+      for (const sl of sess) if (sl.price >= lo - tol * 0.3 && sl.price <= hi + tol * 0.3) { score += 0.8; tags.push(sl.name); }
+      // broken: closes beyond the zone after the last touch push it to the other side of price
+      const lastI = Math.max(...z.m.map(q => q.i)), firstI = Math.min(...z.m.map(q => q.i));
+      z.out = { lo, hi, price: z.center, touches: z.m.length, rejections: rej, flip, tags, score, firstI: firstI + off, lastI: lastI + off,
+        type: z.center < price ? 'support' : 'resistance', inside: price >= lo && price <= hi, distAtr: (z.center - price) / atr, distPct: (z.center / price - 1) * 100 };
+    }
+    const all = zones.map(z => z.out).filter(z => z.touches >= 2 || z.score >= 4 || z.tags.length);
+    const maxDist = opts.maxDistAtr || 25;
+    const near = all.filter(z => Math.abs(z.distAtr) <= maxDist);
+    const per = opts.perSide || 5;
+    const pick = side => near.filter(z => z.type === side).sort((a, b) => b.score - a.score).slice(0, per);
+    const chosen = [...pick('support'), ...pick('resistance')];
+    // strength = where the zone's score ranks among every zone found on this chart (percentile → 1–5)
+    const ranked = all.map(z => z.score).sort((a, b) => a - b);
+    for (const z of chosen) {
+      const pct = ranked.filter(v => v <= z.score).length / ranked.length;
+      z.strength = pct >= 0.9 ? 5 : pct >= 0.75 ? 4 : pct >= 0.55 ? 3 : pct >= 0.35 ? 2 : 1;
+    }
+    out.levels = chosen.sort((a, b) => b.price - a.price);
+    out.key = sess.concat(isFinite(poc) ? [{ name: 'POC', price: poc }] : []);
+    out.round = [-2, -1, 0, 1, 2].map(k => (Math.round(price / (step * 5)) + k) * step * 5).filter(v => v > 0);
+    return out;
+  }
+
   /* ---------- auto chart patterns ---------- */
 
   function lineAt(p1, p2, i) { return p1.price + (p2.price - p1.price) * (i - p1.i) / ((p2.i - p1.i) || 1); }
@@ -405,5 +539,5 @@
     donchian: { name: 'Donchian 20 breakout (turtle)', code: 'hh = highest(high, 20)[1]\nll = lowest(low, 20)[1]\nlong_entry = close > hh\nlong_exit = close < lowest(low, 10)[1]\nshort_entry = close < ll\nshort_exit = close > highest(high, 10)[1]' }
   };
 
-  return { CANDLE_NAMES, candlePatterns, pivots, zigzag, FIB_RATIOS, autoFib, chartPatterns, volumeProfile, tpo, footprint, backtest, resolveIntrabar, STRATEGIES };
+  return { CANDLE_NAMES, candlePatterns, pivots, zigzag, FIB_RATIOS, autoFib, avgTrueRange, roundStep, sessionLevels, autoLevels, chartPatterns, volumeProfile, tpo, footprint, backtest, resolveIntrabar, STRATEGIES };
 });

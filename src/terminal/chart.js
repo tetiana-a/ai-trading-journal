@@ -79,7 +79,7 @@
       this.app = app;
       this.state = Object.assign({
         symbol: 'BTCUSDT', interval: '15m', type: 'candles', typeOpts: {}, bars: 3000, indicators: [], compare: [],
-        overlays: { volume: true, vp: false, vpRows: 24, tpo: false, footprint: false, candles: false, patterns: false, autofib: false, vwapSession: false },
+        overlays: { volume: true, vp: false, vpRows: 24, tpo: false, footprint: false, candles: false, patterns: false, autofib: false, levels: false, levelsN: 4, vwapSession: false },
         scale: 'normal', link: true
       }, JSON.parse(JSON.stringify(state || {})));
       this.state.overlays = Object.assign({ volume: true, vpRows: 24 }, this.state.overlays);
@@ -489,11 +489,12 @@
 
     /* ----- analysis overlays ----- */
     refreshAnalysis() {
-      if (!this.display || this.display.line) { this.markerSets.candles = []; this.patterns = null; this.fib = null; this.applyMarkers(); return; }
+      if (!this.display || this.display.line) { this.markerSets.candles = []; this.patterns = null; this.fib = null; this.levels = null; this.applyMarkers(); return; }
       const bars = this.display.bars, ov = this.state.overlays;
       this.markerSets.candles = ov.candles ? A.candlePatterns(bars, { limit: 150 }).map(p => ({ time: bars[p.i].time, position: p.dir === 'bear' ? 'aboveBar' : 'belowBar', color: p.dir === 'bull' ? this.th.up : p.dir === 'bear' ? this.th.down : this.th.text, shape: p.dir === 'bull' ? 'arrowUp' : p.dir === 'bear' ? 'arrowDown' : 'circle', text: p.code, size: 0.6 })) : [];
       this.patterns = ov.patterns ? A.chartPatterns(bars, { dev: +ov.patternDev || this.autoDev(bars) }) : null;
       this.fib = ov.autofib ? A.autoFib(bars.slice(-600), +ov.fibDev || this.autoDev(bars) * 1.4) : null;
+      this.levels = ov.levels ? A.autoLevels(bars, { perSide: +ov.levelsN || 4, sessions: !this.display.synthetic }) : null;
       if (this.fib) { const off = Math.max(0, bars.length - 600); this.fib.from = Object.assign({}, this.fib.from, { i: this.fib.from.i + off }); this.fib.to = Object.assign({}, this.fib.to, { i: this.fib.to.i + off }); }
       this.tpoData = null;
       if (ov.tpo && this.ds.iv.kind === 'time' && this.ds.iv.sec <= 1800 && !this.display.synthetic) {
@@ -661,12 +662,14 @@
       const ov = this.state.overlays;
       if (ov.vp) this.drawVolumeProfile(ctx, size);
       if (this.tpoData) this.drawTPO(ctx, size);
+      if (this.levels) this.drawLevelZones(ctx, size);
     }
     drawForeground(ctx, size) {
       if (!this.display || !this.main) return;
       if (this.fp && this.state.overlays.footprint) this.drawFootprint(ctx, size);
       if (this.patterns) this.drawPatterns(ctx);
       if (this.fib) this.drawFib(ctx, size);
+      if (this.levels) this.drawLevelLabels(ctx, size);
       for (const d of this.drawings()) this.drawShape(ctx, size, d, d.id === this.selected);
       if (this.draft) this.drawShape(ctx, size, this.draft, true);
       if (this.btEquity && this.btTrades) this.drawTrades(ctx);
@@ -767,6 +770,40 @@
         }
       }
       ctx.setLineDash([]);
+    }
+    /** Automatic S/R zones: shaded bands from the first touch to the right edge (behind the candles). */
+    levelColor(z) { return z.flip ? this.th.accent : z.type === 'support' ? this.th.up : this.th.down; }
+    drawLevelZones(ctx, size) {
+      for (const z of this.levels.levels) {
+        const y1 = this.y(z.hi), y2 = this.y(z.lo); if (y1 == null || y2 == null) continue;
+        const x0 = Math.max(0, this.xi(z.firstI) == null ? 0 : this.xi(z.firstI)), c = this.levelColor(z);
+        ctx.fillStyle = alpha(c, 0.05 + z.strength * 0.03); ctx.fillRect(x0, Math.min(y1, y2), size.width - x0, Math.max(1, Math.abs(y2 - y1)));
+        const yc = this.y(z.price); if (yc == null) continue;
+        ctx.strokeStyle = alpha(c, 0.35 + z.strength * 0.1); ctx.lineWidth = z.strength >= 4 ? 1.5 : 1;
+        ctx.setLineDash(z.strength >= 3 ? [] : [5, 4]); ctx.beginPath(); ctx.moveTo(x0, yc); ctx.lineTo(size.width, yc); ctx.stroke(); ctx.setLineDash([]);
+      }
+      // previous day / week high-low and day open: thin dotted reference lines
+      ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
+      for (const k of this.levels.key) { const y = this.y(k.price); if (y == null) continue; ctx.strokeStyle = alpha(this.th.text, 0.32); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size.width, y); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+    drawLevelLabels(ctx, size) {
+      ctx.font = '10px "JetBrains Mono", monospace'; ctx.textBaseline = 'middle';
+      const used = [];
+      for (const z of this.levels.levels.slice().sort((a, b) => b.strength - a.strength)) {
+        let y = this.y(z.price); if (y == null || y < 6 || y > size.height - 6) continue;
+        while (used.some(u => Math.abs(u - y) < 13)) y += 13; used.push(y);
+        const txt = (z.flip ? '⇄ ' : z.type === 'support' ? 'S ' : 'R ') + '★'.repeat(z.strength) + ' ' + K.fmtPrice(z.price) + ' · ' + z.touches + '×' + (z.tags.length ? ' · ' + z.tags.join(' ') : '');
+        const w = ctx.measureText(txt).width + 10, x = size.width - w - 6, c = this.levelColor(z);
+        ctx.fillStyle = alpha(this.th.bg, 0.82); ctx.fillRect(x, y - 7, w, 14);
+        ctx.strokeStyle = alpha(c, 0.8); ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y - 6.5, w - 1, 13);
+        ctx.fillStyle = c; ctx.fillText(txt, x + 5, y);
+      }
+      for (const k of this.levels.key) {
+        const y = this.y(k.price); if (y == null || y < 6 || y > size.height - 6) continue;
+        ctx.fillStyle = alpha(this.th.text, 0.6); ctx.fillText(k.name + ' ' + K.fmtPrice(k.price), y < 90 ? size.width * 0.38 : 6, y - 7); // keep clear of the legend
+      }
+      ctx.textBaseline = 'alphabetic';
     }
     drawFib(ctx, size) {
       const f = this.fib, x1 = this.xi(f.from.i);
