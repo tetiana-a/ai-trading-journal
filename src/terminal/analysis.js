@@ -161,7 +161,8 @@
     const N = Math.min(bars.length, opts.lookback || 1000), off = bars.length - N, src = bars.slice(off);
     const out = { atr: 0, tol: 0, price: NaN, levels: [], key: [] };
     if (N < 30) return out;
-    const last = src[N - 1], price = last.close, atr = avgTrueRange(src, 14) || (last.high - last.low) || price * 0.001;
+    // ATR over ~100 bars: a quiet weekend or a single spike must not shrink or blow up the zone width
+    const last = src[N - 1], price = last.close, atr = avgTrueRange(src, 100) || (last.high - last.low) || price * 0.001;
     const tol = Math.max(atr * (opts.tolAtr || 0.4), price * 0.0004);
     Object.assign(out, { atr, tol, price });
     const vols = src.map(b => b.volume || 0).filter(v => v > 0).sort((a, b) => a - b), medVol = vols.length ? vols[vols.length >> 1] : 0;
