@@ -5,6 +5,7 @@ Production functions used by the personal Trading OS.
 | Function | Purpose | Auth |
 |---|---|---|
 | `journal-review` | Server-calculated trade/history/weekly analysis, private images, saved reviews | Supabase user JWT + Auth validation |
+| `market-ai` | Claude market analysis for Pro Terminal: web-searched news + terminal technicals → scenarios, levels, cited news | Supabase user JWT + Auth validation |
 | `market-data` | Normalizes public candles from Binance, Bybit, OKX and Kraken | Public / read-only |
 | `market-alerts` | Scheduled price + prop-risk checks | Internal cron key |
 | `telegram-bot` | Private Telegram command webhook | Telegram webhook secret |
@@ -47,3 +48,12 @@ Register that exact URL in the approved cTrader Open API application.
 - `JOURNAL_REVIEW_MODEL`: optional; default `gpt-4.1-mini` (vision + JSON).
 
 The implementation and tests are committed under `journal-review/`. Deploy with JWT verification enabled. Each request is scoped by the authenticated user and RLS. Settings status checks key presence, not provider billing or model availability.
+
+### Pro Terminal AI analysis (`market-ai`)
+
+- `ANTHROPIC_API_KEY`: required, server-only (Claude Console → API keys). Web search must be enabled for the organization in Claude Console.
+- `CLAUDE_MODEL`: optional; default `claude-sonnet-5-5` (`claude-opus-5-5` for deeper, `claude-haiku-5-5` for cheapest).
+- `CLAUDE_SEARCHES`: optional web searches per analysis, default 5 (max 10).
+- `CLAUDE_PER_HOUR`: optional per-user hourly cap, default 20.
+
+Typical cost per analysis with Sonnet 5.5: ~20–30K input tokens + ~1.5K output + 3–5 searches ≈ $0.10–0.15.

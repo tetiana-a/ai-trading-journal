@@ -3,6 +3,12 @@
   'use strict';
   window.TK_I18N = {
     ru: {
+      ai_title: 'ИИ-анализ Claude: новости + техника', ai_intraday: 'Интрадей (до 2 дней)', ai_swing: 'Свинг (1–2 недели)', ai_run: 'Запустить анализ', ai_running: 'Claude ищет новости и анализирует…',
+      ai_hint: 'Claude сам найдёт свежие новости (за 72 ч), макро-события и потоки по этой монете, сопоставит с технической сводкой выше и даст сценарии с вероятностями и уровнями. Один анализ ≈ $0.05–0.20. Нужен вход в журнал и ключ ANTHROPIC_API_KEY в Supabase.',
+      ai_bullish: 'Бычий уклон', ai_bearish: 'Медвежий уклон', ai_neutral: 'Нейтрально', ai_conf: 'уверенность', ai_scenarios: 'Сценарии', ai_levels: 'Ключевые уровни', ai_draw: 'на график', ai_tech: 'Техника', ai_news: 'Новости и фон',
+      ai_events: 'Ближайшие события', ai_risks: 'Риски', ai_sources: 'Источники поиска', ai_drawn: 'Уровни нарисованы на активном графике',
+      ai_disclaimer: 'Это аналитика ИИ на основе новостей и индикаторов, а не гарантия движения цены и не инвестиционный совет. Проверяй ссылки и управляй риском.',
+      ai_login: 'Войди в журнал по email (главная страница → Cloud) — ИИ работает через твой Supabase.', ai_server_down: 'Функция market-ai недоступна. Проверь, что она задеплоена в Supabase.', ai_no_key: 'Ключ не добавлен: Supabase → Edge Functions → Secrets → ANTHROPIC_API_KEY', ai_tokens: 'токенов',
       tab_forecast: 'Прогноз', fc_refresh: 'Обновить', fc_auto: 'авто 1 мин', fc_updated: 'Обновлено', fc_tv: 'Сверка с TradingView', fc_summary: 'Итог', fc_mas: 'Скользящие средние', fc_oscs: 'Технические индикаторы', fc_pivots: 'Точки разворота (по прошлой свече)',
       fc_simple: 'Простая', fc_exp: 'Экспоненциальная', fc_strong_buy: 'Активно покупать', fc_buy: 'Покупать', fc_neutral: 'Нейтрально', fc_sell: 'Продавать', fc_strong_sell: 'Активно продавать',
       fc_overbought: 'Перекупленность', fc_oversold: 'Перепроданность', fc_high_vol: 'Высокая волатильность', fc_low_vol: 'Низкая волатильность',
@@ -69,6 +75,12 @@
       copy: 'Копировать', notif_denied: 'Браузер запретил уведомления', choose_symbol: 'Выбери символ'
     },
     en: {
+      ai_title: 'Claude AI analysis: news + technicals', ai_intraday: 'Intraday (up to 2 days)', ai_swing: 'Swing (1–2 weeks)', ai_run: 'Run analysis', ai_running: 'Claude is searching news and analysing…',
+      ai_hint: 'Claude searches fresh news (last 72 h), macro events and flows for this coin, weighs them against the technical summary above and returns scenarios with probabilities and levels. One analysis ≈ $0.05–0.20. Requires journal sign-in and ANTHROPIC_API_KEY in Supabase.',
+      ai_bullish: 'Bullish bias', ai_bearish: 'Bearish bias', ai_neutral: 'Neutral', ai_conf: 'confidence', ai_scenarios: 'Scenarios', ai_levels: 'Key levels', ai_draw: 'to chart', ai_tech: 'Technicals', ai_news: 'News & backdrop',
+      ai_events: 'Upcoming events', ai_risks: 'Risks', ai_sources: 'Search sources', ai_drawn: 'Levels drawn on the active chart',
+      ai_disclaimer: 'AI analysis of news and indicators — not a guarantee of price movement and not investment advice. Check the links and manage risk.',
+      ai_login: 'Sign in to the journal by email (home page → Cloud) — the AI runs through your Supabase.', ai_server_down: 'The market-ai function is unavailable. Check it is deployed in Supabase.', ai_no_key: 'No key yet: Supabase → Edge Functions → Secrets → ANTHROPIC_API_KEY', ai_tokens: 'tokens',
       tab_forecast: 'Forecast', fc_refresh: 'Refresh', fc_auto: 'auto 1 min', fc_updated: 'Updated', fc_tv: 'Cross-check with TradingView', fc_summary: 'Summary', fc_mas: 'Moving averages', fc_oscs: 'Technical indicators', fc_pivots: 'Pivot points (previous candle)',
       fc_simple: 'Simple', fc_exp: 'Exponential', fc_strong_buy: 'Strong Buy', fc_buy: 'Buy', fc_neutral: 'Neutral', fc_sell: 'Sell', fc_strong_sell: 'Strong Sell',
       fc_overbought: 'Overbought', fc_oversold: 'Oversold', fc_high_vol: 'High volatility', fc_low_vol: 'Less volatility',
