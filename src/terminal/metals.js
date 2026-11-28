@@ -272,7 +272,7 @@
     }
     tick() {
       const host = this.root;
-      if (!host || host.hidden || this.busy || !this.loadedAt) return;
+      if (!host || host.hidden || !host.offsetParent || this.busy || !this.loadedAt) return;
       if (host.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
       this.draw();
     }

@@ -44,6 +44,8 @@
       const hash = location.hash.replace('#', '');
       if (['forecast', 'metals', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash)) { this.ui.dock = hash; this.ui.dockOpen = true; }
       if (['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash)) { this.ui.side = hash; this.ui.sideOpen = true; }
+      // phone layout shows one view at a time: chart, analysis panels (dock) or lists (side)
+      this.mv = ['forecast', 'metals', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash) ? 'dock' : ['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash) ? 'side' : 'chart';
       this.winId = Math.random().toString(36).slice(2);
     }
     t(k) { const d = window.TK_I18N; return (d[this.lang] && d[this.lang][k]) || d.ru[k] || d.en[k] || k; }
@@ -95,7 +97,12 @@
       $('#tkSettings').addEventListener('click', () => this.settingsDialog());
       $('#tkLang').value = this.lang;
       $('#tkLang').addEventListener('change', e => { LS.set('tkt_lang', e.target.value); this.persist(true); location.reload(); });
-      $('#tkSideToggle').addEventListener('click', () => { this.ui.sideOpen = !this.ui.sideOpen; this.applyUi(); });
+      $('#tkSideToggle').addEventListener('click', () => { if (this.isPhone()) { this.setMv(this.mv === 'side' ? 'chart' : 'side'); return; } this.ui.sideOpen = !this.ui.sideOpen; this.applyUi(); });
+      document.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => this.setMv(b.dataset.mv)));
+      // toolbar on phones scrolls sideways: fade the edge while more buttons are hidden
+      const top = document.querySelector('.tk-top'), more = () => top.classList.toggle('more', top.scrollLeft + top.clientWidth < top.scrollWidth - 4);
+      top.addEventListener('scroll', more, { passive: true }); window.addEventListener('resize', more); setTimeout(more, 300);
+      this.setMv(this.mv, true);
       // drawing toolbar
       const tools = $('#tkTools');
       tools.innerHTML = TOOLS.map(([k, ic]) => '<button type="button" data-tool="' + k + '" title="' + esc(t('tool_' + k)) + '">' + ic + '</button>').join('') +
@@ -117,7 +124,7 @@
       this.setTool('cursor');
       // side & dock tabs
       document.querySelectorAll('[data-side-tab]').forEach(b => b.addEventListener('click', () => { this.ui.side = b.dataset.sideTab; this.ui.sideOpen = true; this.applyUi(); }));
-      document.querySelectorAll('[data-dock-tab]').forEach(b => b.addEventListener('click', () => { this.ui.dock = b.dataset.dockTab; this.ui.dockOpen = true; this.applyUi(); }));
+      document.querySelectorAll('[data-dock-tab]').forEach(b => b.addEventListener('click', () => { this.ui.dock = b.dataset.dockTab; this.ui.dockOpen = true; this.applyUi(); if (this.isPhone() && this.mv !== 'dock') this.setMv('dock'); }));
       $('#tkDockToggle').addEventListener('click', () => { this.ui.dockOpen = !this.ui.dockOpen; this.applyUi(); });
       this.applyUi();
     }
@@ -184,12 +191,26 @@
     onPaneLoaded(pane) { if (pane === this.active) this.refreshToolbar(); if (pane.ds && pane.ds.market === 'futures') F.startHub('futures'); if (this.panels) this.panels.onPaneLoaded(pane); }
     onPaneTick(pane) { if (this.panels && pane === this.active) this.panels.onActiveTick(pane); }
 
+    isPhone() { return window.matchMedia('(max-width: 900px)').matches; }
+    setMv(mv, initial) {
+      this.mv = mv;
+      document.body.dataset.mv = mv;
+      document.querySelectorAll('[data-mv]').forEach(b => b.classList.toggle('on', b.dataset.mv === mv));
+      if (mv === 'dock' && !this.ui.dockOpen) { this.ui.dockOpen = true; if (!initial) this.applyUi(); }
+      if (!initial) {
+        window.scrollTo(0, 0);
+        if (mv === 'dock' && this.panels) this.panels.onTab(this.ui.side, this.ui.dock);
+        requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); // charts re-measure after being shown
+      }
+    }
+
     /* ---------- symbol / interval / type ---------- */
     setSymbol(sym, pane, fromBroadcast) {
       pane = pane || this.active; if (!pane || !sym) return;
       const raw = String(sym).trim();
       const targets = this.syncSymbol && pane.state.link ? this.panes.filter(p => p.state.link) : [pane];
       for (const p of targets) { p.state.symbol = raw; p.selected = null; p.load(); }
+      if (!fromBroadcast && this.isPhone() && this.mv !== 'chart') this.setMv('chart');
       if (!fromBroadcast && this.bc && this.linkGroup) this.bc.postMessage({ type: 'symbol', group: this.linkGroup, symbol: raw, from: this.winId });
       this.refreshToolbar(); this.persist();
     }
