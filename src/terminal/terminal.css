@@ -404,3 +404,11 @@ h4{margin:10px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.07e
 .tk-lv tr.support td:first-child{color:var(--tk-up);font-weight:700}.tk-lv tr.resistance td:first-child{color:var(--tk-down);font-weight:700}.tk-lv tr.flip td:first-child{color:var(--tk-accent);font-weight:700}
 .tk-lv .lv-stars{color:#e3c46f;letter-spacing:-1px}.tk-lv .lv-stars span{color:var(--tk-line2)}
 .tk-lv td button{min-height:0!important;padding:0 6px!important;font-size:12px}
+
+/* chart screenshot menu; toolbar edge fade when buttons are off-screen (all widths) */
+.tk-shot-menu{display:flex;flex-direction:column;gap:4px;min-width:210px}
+.tk-shot-menu button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:7px 10px;border:1px solid var(--tk-line2);background:var(--tk-bg2);border-radius:8px;color:var(--tk-text)}
+.tk-shot-menu button:hover{border-color:var(--tk-accent)}
+.tk-shot-menu small{color:var(--tk-faint);font-family:'JetBrains Mono',monospace}
+.tk-top.more{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.tk-pane-actions button[data-act="shot"]{font-size:12px}

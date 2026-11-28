@@ -85,7 +85,7 @@
       this.state.overlays = Object.assign({ volume: true, vpRows: 24 }, this.state.overlays);
       this.root = document.createElement('div');
       this.root.className = 'tk-pane';
-      this.root.innerHTML = '<div class="tk-pane-head"><button class="tk-pane-sym" type="button"></button><span class="tk-pane-iv"></span><span class="tk-pane-status"></span><span class="tk-pane-actions"><button type="button" data-act="maximize" title="Развернуть">⤢</button></span></div><div class="tk-chart"></div><div class="tk-legend"></div><div class="tk-capture" hidden></div><div class="tk-replay" hidden></div>';
+      this.root.innerHTML = '<div class="tk-pane-head"><button class="tk-pane-sym" type="button"></button><span class="tk-pane-iv"></span><span class="tk-pane-status"></span><span class="tk-pane-actions"><button type="button" data-act="shot" title="Скриншот графика (Alt+S)">📷</button><button type="button" data-act="maximize" title="Развернуть">⤢</button></span></div><div class="tk-chart"></div><div class="tk-legend"></div><div class="tk-capture" hidden></div><div class="tk-replay" hidden></div>';
       host.appendChild(this.root);
       this.el = this.root.querySelector('.tk-chart');
       this.legend = this.root.querySelector('.tk-legend');
@@ -94,6 +94,7 @@
       this.root.addEventListener('pointerdown', () => app.setActive(this), true);
       this.root.querySelector('.tk-pane-sym').addEventListener('click', () => app.openSymbolSearch(this));
       this.root.querySelector('[data-act="maximize"]').addEventListener('click', () => app.toggleMaximize(this));
+      this.root.querySelector('[data-act="shot"]').addEventListener('click', e => { e.stopPropagation(); app.setActive && app.setActive(this); app.shotMenu(e.currentTarget, this); });
       this.th = theme();
       this.chart = LW.createChart(this.el, {
         autoSize: true,
