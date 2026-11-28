@@ -3,6 +3,11 @@
   'use strict';
   window.TK_I18N = {
     ru: {
+      tab_forecast: 'Прогноз', fc_refresh: 'Обновить', fc_auto: 'авто 1 мин', fc_updated: 'Обновлено', fc_tv: 'Сверка с TradingView', fc_summary: 'Итог', fc_mas: 'Скользящие средние', fc_oscs: 'Технические индикаторы', fc_pivots: 'Точки разворота (по прошлой свече)',
+      fc_simple: 'Простая', fc_exp: 'Экспоненциальная', fc_strong_buy: 'Активно покупать', fc_buy: 'Покупать', fc_neutral: 'Нейтрально', fc_sell: 'Продавать', fc_strong_sell: 'Активно продавать',
+      fc_overbought: 'Перекупленность', fc_oversold: 'Перепроданность', fc_high_vol: 'Высокая волатильность', fc_low_vol: 'Низкая волатильность',
+      fc_pv_classic: 'Классические', fc_pv_fibonacci: 'Фибоначчи', fc_pv_camarilla: 'Камарилла', fc_pv_woodie: 'Woodie', fc_pv_demark: 'DeMark', fc_no_formula: 'Прогноз считается для обычного символа (не для формулы спреда). Выбери символ на активном графике.',
+      fc_note: 'Сводка считается по той же схеме, что «Технический анализ» на Investing.com (12 скользящих средних, 12 индикаторов, 5 видов пивотов) — на свечах Binance для этого символа. Это показания индикаторов, а не предсказание цены и не инвестиционный совет. Investing.com не даёт открытого API, поэтому их цифры напрямую не подтягиваются; для сверки есть виджет TradingView.',
       title: 'Pro Terminal', back_journal: 'Журнал', symbol: 'Символ', interval: 'Интервал', custom_iv: 'Свой интервал: 7m, 45s, 3h, 2D, 250T',
       chart_type: 'Тип графика', indicators: 'Индикаторы', compare: 'Сравнить', analysis: 'Анализ', replay: 'Replay', alert: 'Алерт', layout: 'Сетка',
       layouts: 'Раскладки', screenshot: 'Скриншот', export_csv: 'Экспорт CSV', popout: 'Открыть в новом окне', fullscreen: 'Полный экран', settings: 'Настройки', sync: 'Синхронизация',
@@ -64,6 +69,11 @@
       copy: 'Копировать', notif_denied: 'Браузер запретил уведомления', choose_symbol: 'Выбери символ'
     },
     en: {
+      tab_forecast: 'Forecast', fc_refresh: 'Refresh', fc_auto: 'auto 1 min', fc_updated: 'Updated', fc_tv: 'Cross-check with TradingView', fc_summary: 'Summary', fc_mas: 'Moving averages', fc_oscs: 'Technical indicators', fc_pivots: 'Pivot points (previous candle)',
+      fc_simple: 'Simple', fc_exp: 'Exponential', fc_strong_buy: 'Strong Buy', fc_buy: 'Buy', fc_neutral: 'Neutral', fc_sell: 'Sell', fc_strong_sell: 'Strong Sell',
+      fc_overbought: 'Overbought', fc_oversold: 'Oversold', fc_high_vol: 'High volatility', fc_low_vol: 'Less volatility',
+      fc_pv_classic: 'Classic', fc_pv_fibonacci: 'Fibonacci', fc_pv_camarilla: 'Camarilla', fc_pv_woodie: 'Woodie', fc_pv_demark: 'DeMark', fc_no_formula: 'The forecast works for a plain symbol, not a spread formula. Pick a symbol on the active chart.',
+      fc_note: 'Computed the same way as Investing.com “Technical Analysis” (12 moving averages, 12 indicators, 5 pivot families) on Binance candles for this symbol. These are indicator readings, not a price prediction or investment advice. Investing.com has no public API, so their numbers are not pulled directly; use the TradingView widget to cross-check.',
       title: 'Pro Terminal', back_journal: 'Journal', symbol: 'Symbol', interval: 'Interval', custom_iv: 'Custom interval: 7m, 45s, 3h, 2D, 250T',
       chart_type: 'Chart type', indicators: 'Indicators', compare: 'Compare', analysis: 'Analysis', replay: 'Replay', alert: 'Alert', layout: 'Grid',
       layouts: 'Layouts', screenshot: 'Screenshot', export_csv: 'Export CSV', popout: 'Open in new window', fullscreen: 'Full screen', settings: 'Settings', sync: 'Sync',

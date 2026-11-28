@@ -30,6 +30,8 @@
       this.bt = Object.assign({ preset: 'ma_cross', code: A.STRATEGIES.ma_cross.code, direction: 'both', capital: 10000, sizePct: 100, commission: 0.04, slippage: 0.01, sl: 0, tp: 0, intrabar: 'pessimistic', deep: 5000, show: true }, LS.get('tkt_tester', {}));
       F.hubListeners.add((market, rows) => this.onHub(market, rows));
       for (const k of this.allMarketsInUse()) F.startHub(k);
+      this.fc = { tf: '1h', data: {}, key: null, auto: true };
+      setInterval(() => { if (this.app.ui.dock === 'forecast' && this.app.ui.dockOpen && this.fc.auto && !document.hidden) this.loadForecast(true); }, 60000);
       this.renderWatchlist(); this.renderAlerts(); this.renderPortfolio(); this.renderDom(); this.renderTester(); this.renderScreener(); this.renderLog(); this.renderTrades();
       this.rebuildAlerts();
       setInterval(() => this.checkExpiry(), 30000);
@@ -46,9 +48,10 @@
       else this.stopDom();
       if (dock === 'calendar' || dock === 'news') this.loadWidget(dock);
       if (dock === 'screener') this.drawScreener();
+      if (dock === 'forecast') this.loadForecast();
     }
-    onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); }
-    onPaneLoaded(pane) { if (pane === this.app.active) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); } }
+    onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); }
+    onPaneLoaded(pane) { if (pane === this.app.active) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); } }
     onActiveTick() { /* order book has its own stream */ }
 
     /* ================= ticker hub fan-out ================= */
@@ -777,6 +780,82 @@
       sc.src = cfg.src; sc.async = true; sc.type = 'text/javascript';
       sc.textContent = JSON.stringify(cfg.conf);
       root.querySelector('.tradingview-widget-container').appendChild(sc);
+    }
+
+
+    /* ================= FORECAST (Investing.com-style technical summary) ================= */
+    fcKey() { const p = this.app.active; return p && p.ds && !p.ds.formula ? p.ds.key : null; }
+    async loadForecast(force) {
+      const root = $('[data-dock-panel="forecast"]'), t = this.t, key = this.fcKey();
+      if (!root) return;
+      if (!key) { root.innerHTML = '<p class="tk-hint">' + t('fc_no_formula') + '</p>'; this.fc.key = null; return; }
+      if (!force && this.fc.key === key && Object.keys(this.fc.data).length) { this.drawForecast(); return; }
+      if (this.fcBusy) return;
+      this.fcBusy = true;
+      if (this.fc.key !== key) { this.fc.data = {}; this.fc.key = key; this.tvLoaded = false; }
+      this.drawForecast(true);
+      const s = K.parseSymbol(key);
+      const TFS = [['5m', '5m'], ['15m', '15m'], ['30m', '30m'], ['1h', '1h'], ['5h', '1h'], ['1D', '1d'], ['1W', '1w'], ['1M', '1M']];
+      try {
+        await Promise.all(TFS.map(async ([tf, base]) => {
+          try {
+            let bars = await F.klines(s.market, s.symbol, base, { limit: tf === '5h' ? 1000 : 300 });
+            if (tf === '5h') bars = K.aggregateBars(bars, K.parseInterval('5h'));
+            this.fc.data[tf] = window.TKForecast.technicalSummary(bars);
+          } catch (e) { this.fc.data[tf] = { error: e.message }; }
+        }));
+        this.fc.updated = Date.now();
+      } finally { this.fcBusy = false; }
+      if (this.fc.key === key) this.drawForecast();
+    }
+    drawForecast(loading) {
+      const root = $('[data-dock-panel="forecast"]'), t = this.t, fc = this.fc;
+      const V = v => '<b class="fc-v fc-' + v + '">' + esc(t('fc_' + v)) + '</b>';
+      const A = a => '<span class="fc-a fc-' + a + '">' + esc(t('fc_' + a)) + '</span>';
+      const tfs = ['5m', '15m', '30m', '1h', '5h', '1D', '1W', '1M'];
+      const cur = fc.data[fc.tf];
+      let html = '<div class="tk-fc-head"><b>' + esc(fc.key || '') + '</b>' + (cur && cur.price ? ' <span class="mono">' + K.fmtPrice(cur.price) + '</span>' : '') +
+        '<button type="button" data-fc-refresh>↻ ' + t('fc_refresh') + '</button><label class="tk-chk"><input type="checkbox" data-fc-auto' + (fc.auto ? ' checked' : '') + '> ' + t('fc_auto') + '</label>' +
+        '<span class="muted">' + (loading ? t('loading') + '…' : fc.updated ? t('fc_updated') + ' ' + new Date(fc.updated).toLocaleTimeString() : '') + '</span>' +
+        '<button type="button" data-fc-tv>' + t('fc_tv') + '</button></div>';
+      html += '<div class="tk-fc-cards">' + tfs.map(tf => {
+        const d = fc.data[tf];
+        const body = !d ? '<span class="muted">…</span>' : d.error ? '<span class="down">⚠</span>' : V(d.summary) + '<small>MA ' + d.maSummary.buy + '↑ ' + d.maSummary.sell + '↓ · Osc ' + d.oscSummary.buy + '↑ ' + d.oscSummary.sell + '↓</small>';
+        return '<button type="button" data-fc-tf="' + tf + '" class="' + (tf === fc.tf ? 'on' : '') + '"><span>' + tf + '</span>' + body + '</button>';
+      }).join('') + '</div>';
+      if (cur && !cur.error) {
+        const pos = (cur.counts.buy - cur.counts.sell) / Math.max(1, cur.counts.buy + cur.counts.sell);
+        html += '<div class="tk-fc-gauge"><div class="bar"><i style="left:' + (50 + pos * 50).toFixed(1) + '%"></i></div><div class="lbl"><span>' + t('fc_strong_sell') + '</span><span>' + t('fc_neutral') + '</span><span>' + t('fc_strong_buy') + '</span></div><div class="sum">' + t('fc_summary') + ' (' + fc.tf + '): ' + V(cur.summary) + ' · ' + t('fc_buy') + ' ' + cur.counts.buy + ' · ' + t('fc_neutral') + ' ' + cur.counts.neutral + ' · ' + t('fc_sell') + ' ' + cur.counts.sell + '</div></div>';
+        html += '<div class="tk-fc-tables"><div><h4>' + t('fc_mas') + ' — ' + V(cur.maSummary.verdict) + '</h4><table class="tk-table"><thead><tr><th></th><th>' + t('fc_simple') + '</th><th></th><th>' + t('fc_exp') + '</th><th></th></tr></thead><tbody>' +
+          cur.mas.map(m => '<tr><td>' + m.name + '</td><td class="num">' + K.fmtPrice(m.simple) + '</td><td>' + A(m.simpleAction) + '</td><td class="num">' + K.fmtPrice(m.exp) + '</td><td>' + A(m.expAction) + '</td></tr>').join('') + '</tbody></table></div>' +
+          '<div><h4>' + t('fc_oscs') + ' — ' + V(cur.oscSummary.verdict) + '</h4><table class="tk-table"><tbody>' + cur.oscillators.map(o => '<tr><td>' + esc(o.name) + '</td><td class="num">' + (Number.isFinite(o.value) ? K.fmtPrice(o.value) : '—') + '</td><td>' + A(o.action) + '</td></tr>').join('') + '</tbody></table></div>' +
+          '<div><h4>' + t('fc_pivots') + '</h4>' + (cur.pivots ? '<table class="tk-table"><thead><tr><th></th>' + ['S3', 'S2', 'S1', 'P', 'R1', 'R2', 'R3'].map(k => '<th>' + k + '</th>').join('') + '</tr></thead><tbody>' +
+          Object.entries(cur.pivots).map(([name, pv]) => '<tr><td>' + t('fc_pv_' + name) + '</td>' + ['S3', 'S2', 'S1', 'P', 'R1', 'R2', 'R3'].map(k => '<td class="num' + (k === 'P' ? ' acc' : k[0] === 'S' ? ' up' : ' down') + '">' + (pv[k] != null ? K.fmtPrice(pv[k]) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '—') + '</div></div>';
+      } else if (cur && cur.error) html += '<p class="tk-err">' + esc(cur.error) + '</p>';
+      html += '<div class="tk-fc-tv" data-fc-tvbox' + (this.tvLoaded ? '' : ' hidden') + '></div><p class="tk-hint">' + esc(t('fc_note')) + '</p>';
+      const tvBox = root.querySelector('[data-fc-tvbox]');
+      const keepTv = this.tvLoaded && tvBox ? tvBox : null;
+      root.innerHTML = html;
+      if (keepTv) root.querySelector('[data-fc-tvbox]').replaceWith(keepTv);
+      root.onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.fcTf) { fc.tf = b.dataset.fcTf; this.drawForecast(); }
+        else if (b.hasAttribute('data-fc-refresh')) this.loadForecast(true);
+        else if (b.hasAttribute('data-fc-tv')) this.loadTvTechnicals();
+      };
+      root.onchange = e => { if (e.target.hasAttribute('data-fc-auto')) fc.auto = e.target.checked; };
+    }
+    /** Optional second opinion: TradingView's free technical-analysis widget for the same symbol. */
+    loadTvTechnicals() {
+      const box = $('[data-dock-panel="forecast"] [data-fc-tvbox]'); if (!box || !this.fc.key) return;
+      box.hidden = false; this.tvLoaded = true;
+      const tvMap = { '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '5h': '4h', '1D': '1D', '1W': '1W', '1M': '1M' };
+      box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+      const sc = document.createElement('script');
+      sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js'; sc.async = true;
+      sc.textContent = JSON.stringify({ interval: tvMap[this.fc.tf] || '1h', width: '100%', isTransparent: true, height: 420, symbol: 'BINANCE:' + this.fc.key, showIntervalTabs: true, displayMode: 'multiple', locale: this.app.lang === 'en' ? 'en' : 'ru', colorTheme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark' });
+      box.firstChild.appendChild(sc);
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     /* ================= TRADES (replay + paper) ================= */
