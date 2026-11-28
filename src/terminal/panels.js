@@ -909,7 +909,7 @@
         else if (b.hasAttribute('data-fc-refresh')) this.loadForecast(true);
         else if (b.hasAttribute('data-fc-tv')) this.loadTvTechnicals();
         else if (b.hasAttribute('data-lv-alert')) this.alertDialog(null, { name: t('lv_alert_name') + ' ' + K.fmtPrice(+b.dataset.lvAlert), symbol: this.fc.key, conds: [{ l: { t: 'price' }, op: b.dataset.lvDir === 'up' ? 'crossUp' : 'crossDown', r: { t: 'value', v: +b.dataset.lvAlert } }] });
-        else if (b.hasAttribute('data-lv-chart')) { const p = this.app.active; if (p) { if (p.ds && p.ds.key !== this.fc.key) this.app.setSymbol(this.fc.key, p); p.setOverlay('levels', true); this.app.toast(t('lv_on_chart')); } }
+        else if (b.hasAttribute('data-lv-chart')) { const p = this.app.active; if (p) { if (p.ds && p.ds.key !== this.fc.key) this.app.setSymbol(this.fc.key, p); p.setOverlay('levels', true); this.app.toast(t('lv_on_chart')); if (this.app.isPhone()) this.app.setMv('chart'); } }
         else if (b.hasAttribute('data-acc-check')) window.TKAccuracy.evaluatePending(20).then(() => this.drawForecast());
         else if (b.hasAttribute('data-acc-csv')) this.app.download('forecast_accuracy.csv', window.TKAccuracy.csv(K), 'text/csv');
         else if (b.hasAttribute('data-acc-clear')) { if (confirm(t('acc_clear_q'))) { window.TKAccuracy.clear(); this.drawForecast(); } }
