@@ -18,6 +18,13 @@
     constructor(app) {
       this.app = app; this.t = k => app.t(k);
       this.wl = LS.get('tkt_watchlists', null) || { active: 'main', lists: [{ id: 'main', name: 'Crypto', items: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'TONUSDT', 'ADAUSDT', 'AVAXUSDT', 'LINKUSDT', 'BTCUSDT.P', 'ETHUSDT.P'].map(k => ({ key: k, flag: 0 })) }] };
+      // gold & metals list for everyone, once (new installs and existing watchlists)
+      if (window.TKMetals && !this.wl.lists.some(l => l.id === 'metals') && !LS.get('tkt_wl_metals_added', false)) {
+        this.wl.lists.push({ id: 'metals', name: app.lang === 'en' ? 'Gold & metals' : 'Золото и металлы', items: window.TKMetals.WATCHLIST.map(k => ({ key: k, flag: 0 })) });
+        LS.set('tkt_watchlists', this.wl); LS.set('tkt_wl_metals_added', true);
+      }
+      this.metals = window.TKMetals ? new window.TKMetals.MetalsPanel(this) : null;
+      if (this.metals) setInterval(() => { if (this.app.ui.dock === 'metals' && this.app.ui.dockOpen && !document.hidden) this.metals.tick(); }, 5000);
       this.wlSort = { col: null, dir: -1 }; this.wlFlag = 0;
       this.alerts = LS.get('tkt_alerts', []);
       this.alertLog = LS.get('tkt_alertlog', []);
@@ -49,6 +56,7 @@
       if (dock === 'calendar' || dock === 'news') this.loadWidget(dock);
       if (dock === 'screener') this.drawScreener();
       if (dock === 'forecast') this.loadForecast();
+      if (dock === 'metals' && this.metals) this.metals.load();
     }
     onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); }
     onPaneLoaded(pane) { if (pane === this.app.active) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); } }
@@ -909,7 +917,8 @@
       const price = Number.isFinite(row.last) ? row.last : (d['1h'] && d['1h'].price);
       this.aiBusy = true; this.aiError = null; this.drawForecast();
       try {
-        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, context: { change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, language: this.app.lang });
+        if (this.metals && !this.metals.loadedAt && /^(XAU|XAG|XPT|XPD|COPPER|PAXG|XAUT)USDT$/.test(s.symbol)) await this.metals.load().catch(() => {});
+        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
         const store = this.aiStore();
         store[key + '|' + horizon] = r;
         const keys = Object.keys(store).sort((a, b) => (store[b].createdAt || '').localeCompare(store[a].createdAt || ''));

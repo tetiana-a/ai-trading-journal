@@ -42,7 +42,7 @@
       this.ui = Object.assign({ side: 'watchlist', dock: 'tester', dockOpen: true, sideOpen: true }, st.ui || {});
       this.activeIndex = st.active || 0;
       const hash = location.hash.replace('#', '');
-      if (['forecast', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash)) { this.ui.dock = hash; this.ui.dockOpen = true; }
+      if (['forecast', 'metals', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash)) { this.ui.dock = hash; this.ui.dockOpen = true; }
       if (['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash)) { this.ui.side = hash; this.ui.sideOpen = true; }
       this.winId = Math.random().toString(36).slice(2);
     }
@@ -50,6 +50,9 @@
 
     init() {
       document.documentElement.lang = this.lang;
+      // terminal.html?symbol=XAUUSDT.P opens that symbol on the active chart (links from the courses)
+      const qsym = new URLSearchParams(location.search).get('symbol');
+      if (qsym && /^[A-Z0-9]{2,20}(\.P)?$/i.test(qsym) && this.paneStates[this.activeIndex]) this.paneStates[this.activeIndex].symbol = qsym.toUpperCase();
       this.buildChrome();
       this.applyLayout(this.layout, true);
       F.startHub('spot');

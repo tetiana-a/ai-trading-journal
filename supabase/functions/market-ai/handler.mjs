@@ -39,14 +39,27 @@ export function cleanInput(body) {
   }
   const closes = Array.isArray(body.closes) ? body.closes.slice(-80).map(Number).filter(Number.isFinite) : [];
   const ctx = {};
-  for (const k of ['change24', 'volume24Usd', 'high24', 'low24']) if (Number.isFinite(+(body.context || {})[k])) ctx[k] = +body.context[k];
+  for (const k of ['change24', 'volume24Usd', 'high24', 'low24', 'goldSilverRatio', 'atrPct1d', 'change30d', 'corrXauBtc90']) if (Number.isFinite(+(body.context || {})[k])) ctx[k] = +body.context[k];
   return { symbol, market, horizon, price, tech, closes, closesTf: TFS.includes(body.closesTf) ? body.closesTf : '1h', context: ctx, language: body.language === 'en' ? 'en' : 'ru' };
+}
+
+/** Metal perpetuals and gold-backed tokens get a metals analyst, everything else a crypto analyst. */
+export const METALS = { XAU: 'gold', XAG: 'silver', XPT: 'platinum', XPD: 'palladium', COPPER: 'copper', PAXG: 'gold (PAXG token, 1 fine troy oz of LBMA gold)', XAUT: 'gold (XAUT token, 1 troy oz of gold)' };
+export function assetClass(symbol) {
+  const base = String(symbol || '').toUpperCase().replace(/(USDT|USDC|USD|BUSD|FDUSD)$/, '');
+  return Object.prototype.hasOwnProperty.call(METALS, base) ? { kind: 'metal', base, name: METALS[base] } : { kind: 'crypto', base, name: base };
 }
 
 export function buildPrompt(input, today) {
   const lang = input.language === 'en' ? 'English' : 'Russian';
-  const system = `You are a senior crypto market analyst working for a professional trader. Today is ${today}.
-Use the web_search tool to find what moved or may move ${input.symbol} recently: news from the last 72 hours about this asset, crypto-wide flows (spot ETF flows, exchange flows, funding/liquidations if reported), regulation, hacks/unlocks/listings, and macro events (Fed, CPI, jobs, yields, DXY) for the next 7 days. Prefer primary and reputable sources.
+  const asset = assetClass(input.symbol);
+  const intro = asset.kind === 'metal'
+    ? `You are a senior precious-metals and commodities analyst working for a professional trader. Today is ${today}.
+The asset is ${asset.name}. Use the web_search tool to find what moved or may move it recently: news from the last 72 hours on ${asset.name} prices, the US dollar (DXY), US Treasury yields and real yields (TIPS), Fed expectations, inflation data, central-bank gold purchases (World Gold Council, IMF data), gold ETF flows (e.g. GLD and global ETF holdings), geopolitical risk, and physical demand (China, India). For silver, platinum, palladium and copper also check industrial demand (solar, autos, China), supply and deficits. Then list scheduled macro events for the next 7 days (CPI, PCE, NFP, FOMC, Fed speakers). Prefer primary and reputable sources (World Gold Council, LBMA, CME, Reuters, Bloomberg, central banks).
+Note that the relationships are not fixed: the inverse link between gold and real yields has been weak since 2022, so state which drivers actually dominate now and give evidence.`
+    : `You are a senior crypto market analyst working for a professional trader. Today is ${today}.
+Use the web_search tool to find what moved or may move ${input.symbol} recently: news from the last 72 hours about this asset, crypto-wide flows (spot ETF flows, exchange flows, funding/liquidations if reported), regulation, hacks/unlocks/listings, and macro events (Fed, CPI, jobs, yields, DXY) for the next 7 days. Prefer primary and reputable sources.`;
+  const system = `${intro}
 Combine the news with the technical data the user provides (computed from Binance candles). Be calibrated: probabilities must reflect real uncertainty, and say so when news and technicals disagree. Never promise outcomes. This is analysis, not financial advice.
 Write all text in ${lang}. Answer with ONE JSON object only, no markdown, exactly this shape:
 {"bias":"bullish|bearish|neutral","confidence":0-100,"horizon":"string","summary":"2-4 sentences","technical_view":"string","news_view":"string",
@@ -55,7 +68,8 @@ Write all text in ${lang}. Answer with ONE JSON object only, no markdown, exactl
 "news":[{"title":"string","source":"string","url":"string","date":"YYYY-MM-DD","impact":"positive|negative|neutral","why":"string"}],
 "risks":["string"],"upcoming_events":[{"date":"YYYY-MM-DD","event":"string"}]}
 Scenario probabilities must sum to 100. Only list news you actually found with web_search, with their real URLs.`;
-  const user = `Asset: ${input.symbol} (${input.market === 'futures' ? 'Binance USDT-M perpetual' : 'Binance spot'}), price ${input.price}.
+  const venue = input.market === 'futures' ? (asset.kind === 'metal' && !/^(PAXG|XAUT)$/.test(asset.base) ? 'Binance USDT-M perpetual on the metal (TradFi perpetual, 1 contract unit = 1 troy oz for XAU/XAG)' : 'Binance USDT-M perpetual') : 'Binance spot';
+  const user = `Asset: ${input.symbol} (${venue}), price ${input.price}.
 Horizon: ${input.horizon === 'swing' ? 'swing, 1-2 weeks' : 'intraday to 2 days'}.
 24h context: ${JSON.stringify(input.context)}
 Technical summary per timeframe (Investing.com-style: summary of 12 MAs + 12 oscillators; buy/sell = counts):
