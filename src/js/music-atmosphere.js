@@ -44,6 +44,74 @@
   }
   return false;
  }
+ /* The photo breathes: a very slow zoom around the beam (≈6.5 s cycle), a drift of a few pixels and a
+    small push on each beat. The zoom always overscans, so no edge can ever show; with time=0 (still
+    frame, reduced motion) the photo sits exactly as before. */
+ function breathe(p,w,h,time){
+  if(!time)return p;
+  const t=time/1000,s=1.009+.004*Math.sin(t*TAU/6.5)+pulse*.004;
+  const fx=p.ox+p.iw*FOCUS.x,fy=p.oy+p.ih*FOCUS.y,mx=w*.0012*Math.sin(t/9),my=h*.0012*Math.cos(t/7.3);
+  const q=Object.assign({},p,{dw:p.dw*s,dh:p.dh*s,iw:p.iw*s,ih:p.ih*s,scale:p.scale*s});
+  q.dx=fx+(p.dx-fx)*s+mx;q.dy=fy+(p.dy-fy)*s+my;q.ox=fx+(p.ox-fx)*s+mx;q.oy=fy+(p.oy-fy)*s+my;
+  // keep the cover: shift back if the drift would open a gap at any edge
+  const sx=q.dx>0?-q.dx:q.dx+q.dw<w?w-(q.dx+q.dw):0,sy=q.dy>0?-q.dy:q.dy+q.dh<h?h-(q.dy+q.dh):0;
+  q.dx+=sx;q.ox+=sx;q.dy+=sy;q.oy+=sy;return q;
+ }
+ /* Ambient life around the two faces, all very low-key:
+    - soft colour mist that drifts through the empty background,
+    - fine dust motes floating up with depth (near ones bigger, faster, brighter),
+    - warm light on the human face that swells with the music,
+    - a slow specular sweep across the glossy mask, like light moving over lacquer.
+    'soft-light' keeps black black, so the dark background stays clean. */
+ const TAU=Math.PI*2;
+ function ambience(ctx,w,h,p,time,light){
+  const {ox,oy,iw,ih}=p,dim=light?.45:1,t=time/1000;
+  ctx.save();
+  ctx.globalCompositeOperation=light?'multiply':'screen';
+  // colour mist: three large, slow blobs placed away from the faces
+  const mist=[[.13,.2,'92,160,255',0],[.86,.78,'198,122,250',2.1],[.2,.86,'255,138,92',4.2],[.9,.16,'84,214,222',5.3]];
+  for(const [mx,my,rgb,ph] of mist){
+   const cx=ox+iw*(mx+.025*Math.sin(t/13+ph)),cy=oy+ih*(my+.03*Math.cos(t/17+ph)),r=ih*(.32+.04*Math.sin(t/11+ph));
+   const a=(light?.05:.07+.04*energy)*(.75+.25*Math.sin(t/7+ph));
+   const g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);g.addColorStop(0,'rgba('+rgb+','+(a*dim).toFixed(3)+')');g.addColorStop(1,'rgba('+rgb+',0)');
+   ctx.fillStyle=g;ctx.fillRect(cx-r,cy-r,r*2,r*2);
+  }
+  // dust motes with depth
+  if(time&&!light){
+   const n=Math.round(70*quality);
+   for(let k=0;k<n;k++){
+    const depth=.35+rand(k+701)*.65,speed=(.004+depth*.012)*(1+energy*.8);
+    const px=(rand(k+733)+.012*Math.sin(t*.3+k))%1,py=1-((rand(k+757)+t*speed)%1);
+    const x=px*w,y=py*h,size=(.5+depth*1.6)*Math.max(.7,Math.min(1.6,h/900));
+    const tw=.55+.45*Math.sin(t*(1.2+rand(k+3))+k),alpha=(.05+depth*.22)*tw*(.7+energy*.6);
+    ctx.fillStyle='rgba(255,236,214,'+alpha.toFixed(3)+')';ctx.beginPath();ctx.arc(x,y,size,0,TAU);ctx.fill();
+   }
+  }
+  ctx.globalCompositeOperation='soft-light';
+  // warm light on the human face (cheek and temple), breathing with the tempo and opening on beats
+  const fx=ox+iw*.4,fy=oy+ih*.5,fr=ih*(.2+.02*Math.sin(t*1.1));
+  const warm=ctx.createRadialGradient(fx,fy,0,fx,fy,fr);
+  warm.addColorStop(0,'rgba(255,170,120,'+((.28+energy*.3+pulse*.25)*dim).toFixed(3)+')');warm.addColorStop(1,'rgba(255,170,120,0)');
+  ctx.fillStyle=warm;ctx.fillRect(fx-fr,fy-fr,fr*2,fr*2);
+  // specular sweep over the mask: a narrow slanted band of light crosses the lacquered face, then rests.
+  // It is clipped to the mask's oval; outside the band the gradient is fully transparent, so no edge shows.
+  const cyc=(t%8)/8,go=Math.min(1,cyc/.65);
+  if(cyc<.65){
+   const mcx=ox+iw*.632,mcy=oy+ih*.43,bx=ox+iw*(.54+go*.2),half=iw*.08;
+   const band=ctx.createLinearGradient(bx-half,mcy-half*.55,bx+half,mcy+half*.55);
+   const sh=Math.min(.9,(.5+energy*.3+pulse*.2)*Math.sin(Math.PI*go))*dim;
+   band.addColorStop(0,'rgba(214,236,255,0)');band.addColorStop(.38,'rgba(214,236,255,0)');band.addColorStop(.5,'rgba(232,244,255,'+sh.toFixed(3)+')');band.addColorStop(.62,'rgba(214,236,255,0)');band.addColorStop(1,'rgba(214,236,255,0)');
+   ctx.save();ctx.translate(mcx,mcy);ctx.scale(1,ih*.46/(iw*.11));ctx.beginPath();ctx.arc(0,0,iw*.11,0,TAU);ctx.restore();ctx.save();ctx.clip();
+   ctx.fillStyle=band;ctx.fillRect(mcx-iw*.12,mcy-ih*.47,iw*.24,ih*.94);ctx.restore();
+  }
+  ctx.restore();
+ }
+ // a soft vignette frames the scene and keeps the eye on the beam
+ function vignette(ctx,w,h,light){
+  const r=Math.hypot(w,h)*.62,g=ctx.createRadialGradient(w*.5,h*.45,Math.min(w,h)*.35,w*.5,h*.45,r);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,light?'rgba(120,110,100,.18)':'rgba(0,4,8,.55)');
+  ctx.globalCompositeOperation='source-over';ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ }
  function render(ctx,w,h,time,bass,mid,high,wave,freq){
   const began=typeof performance!=='undefined'?performance.now():0;
   const light=document.documentElement.dataset.theme==='light';
@@ -65,8 +133,9 @@
   const breath=time&&lastBeat?.5+.5*Math.cos(Math.min(1,(time-lastBeat)/beatGap)*Math.PI*2):.5;
   ctx.save();ctx.clearRect(0,0,w,h);ctx.fillStyle=light?'#f4f3ef':'#020a10';ctx.fillRect(0,0,w,h);
   const ready=art.complete&&art.naturalWidth>0;
-  const place=cover(w,h,ready?art.naturalWidth:NOMINAL.w,ready?art.naturalHeight:NOMINAL.h);
+  const place=breathe(cover(w,h,ready?art.naturalWidth:NOMINAL.w,ready?art.naturalHeight:NOMINAL.h),w,h,time);
   if(ready){ctx.globalAlpha=light?.14:.6+pulse*.08;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(art,place.sx,place.sy,place.sw,place.sh,place.dx,place.dy,place.dw,place.dh);ctx.globalAlpha=1;}
+  ambience(ctx,w,h,place,time,light);
   // Everything below is positioned in photo space, so the light stays locked to the picture at any size.
   // (x, y) is the eye the light enters; (mirror, my) the eye of the mask. The beam in the photo climbs slightly.
   const {ox,oy,iw,ih}=place,x=ox+iw*.426,y=oy+ih*.4178,mirror=ox+iw*.596,my=oy+ih*.4066;
@@ -180,6 +249,7 @@
    ctx.strokeStyle=ink(warm,Math.pow(1-age,2)*Math.min(1,age*6)*.34*dim);ctx.lineWidth=.8*unit;
    ctx.beginPath();ctx.ellipse(x,y,(10+age*90)*unit,(10+age*90)*unit*.82,0,0,TAU);ctx.stroke();
   }
+  vignette(ctx,w,h,light);
   ctx.restore();
   // Adaptive detail: if frames get expensive on this device, draw fewer threads (never below 55 %).
   if(time&&began){const cost=performance.now()-began;costAvg=costAvg?costAvg*.9+cost*.1:cost;if(costAvg>14&&quality>.55)quality-=.05;else if(costAvg<7&&quality<1)quality=Math.min(1,quality+.02);}
