@@ -351,7 +351,7 @@ function createAudio(useCors, url = selectedStation().url) {
 function setupAudioContext() {
   try {
     const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return;
-    audioCtx = new Context(); analyser = audioCtx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = .82;
+    audioCtx = new Context(); analyser = audioCtx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = .68; // less smoothing so kicks stay sharp for beat sync
     source = audioCtx.createMediaElementSource(audioElement); source.connect(analyser); analyser.connect(audioCtx.destination);
     audioCtx.resume().catch(() => {});
   } catch (_) {
@@ -457,7 +457,7 @@ function animateBackground() {
     if (!isPlaying || !visualizerEnabled) return;
 
     const t = performance.now();
-    if(selectedStation().local&&t-lastVisualFrame<33){animationId=requestAnimationFrame(draw);return;}lastVisualFrame=t;
+    if(selectedStation().local&&t-lastVisualFrame<(window.innerWidth<900?33:12)){animationId=requestAnimationFrame(draw);return;}lastVisualFrame=t;
     const w = window.innerWidth;
     const h = window.innerHeight;
     bgCtx.clearRect(0,0,w,h);
@@ -488,7 +488,7 @@ function animateBackground() {
     }
 
     if(selectedStation().local&&window.MusicAtmosphere){
-      window.MusicAtmosphere.render(bgCtx,w,h,t,bass,mid,high,wave);
+      window.MusicAtmosphere.render(bgCtx,w,h,t,bass,mid,high,wave,freq);
       document.querySelectorAll('#radioEq i').forEach((bar,i)=>{bar.style.transform='scaleY('+Math.max(.18,(freq?.[i*7]||0)/255)+')';});
       animationId=requestAnimationFrame(draw);return;
     }
