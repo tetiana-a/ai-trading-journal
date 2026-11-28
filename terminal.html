@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<script>try{const t=localStorage.getItem("tk_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(_){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Pro Terminal — TK Trading Journal</title>
+<meta name="description" content="Free TradingView-style crypto terminal: multi-chart layouts, 40+ indicators, custom intervals, Renko/Kagi/P&F, volume profile, TPO, footprint, replay, alerts with webhooks, screener, paper trading and strategy tester. Binance public data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/terminal/terminal.css?v=20261128">
+</head>
+<body class="tk">
+<header class="tk-top" role="toolbar" aria-label="Chart toolbar">
+  <a class="tk-brand" href="index.html" data-tt="back_journal"><b>TK</b><span data-t="title">Pro Terminal</span></a>
+  <button type="button" class="tk-btn tk-sym" id="tkSymbol" data-tt="symbol">BTCUSDT</button>
+  <div class="tk-ivs" id="tkIntervals"></div>
+  <select id="tkType" data-tt="chart_type"></select>
+  <button type="button" class="tk-btn ic" id="tkTypeOpts" data-tt="chart_type">⚙</button>
+  <span class="sep"></span>
+  <button type="button" class="tk-btn" id="tkIndicators" data-tt="indicators">ƒx <span data-t="indicators">Индикаторы</span></button>
+  <button type="button" class="tk-btn" id="tkCompare" data-tt="compare">＋ <span data-t="compare">Сравнить</span></button>
+  <button type="button" class="tk-btn" id="tkAnalysis" data-tt="analysis">◫ <span data-t="analysis">Анализ</span> ▾</button>
+  <button type="button" class="tk-btn" id="tkReplay" data-tt="replay">⏪ <span data-t="replay">Replay</span></button>
+  <button type="button" class="tk-btn" id="tkAlert" data-tt="alert">⏰ <span data-t="alert">Алерт</span></button>
+  <span class="sep"></span>
+  <select id="tkLayout" data-tt="layout"></select>
+  <button type="button" class="tk-btn ic" id="tkSync" data-tt="sync">🔗</button>
+  <button type="button" class="tk-btn ic" id="tkLayouts" data-tt="layouts">💾</button>
+  <button type="button" class="tk-btn ic" id="tkShot" data-tt="screenshot">📷</button>
+  <button type="button" class="tk-btn ic" id="tkCSV" data-tt="export_csv">⇩</button>
+  <button type="button" class="tk-btn ic" id="tkPopout" data-tt="popout">⧉</button>
+  <button type="button" class="tk-btn ic" id="tkFull" data-tt="fullscreen">⛶</button>
+  <button type="button" class="tk-btn ic" id="tkSettings" data-tt="settings">⚙︎</button>
+  <select id="tkLang" aria-label="Language"><option value="ru">RU</option><option value="en">EN</option></select>
+  <span class="tk-net" id="tkNet" title="Binance WebSocket"></span>
+  <button type="button" class="tk-btn ic" id="tkSideToggle" aria-label="Panel">☰</button>
+</header>
+<div class="tk-body">
+  <aside class="tk-tools" id="tkTools" aria-label="Drawing tools"></aside>
+  <main class="tk-main">
+    <div class="tk-grid g1" id="tkGrid"></div>
+    <section class="tk-dock" id="tkDock">
+      <nav class="tk-tabs">
+        <button type="button" data-dock-tab="tester" data-t="tab_tester">Тестер стратегий</button>
+        <button type="button" data-dock-tab="screener" data-t="tab_screener">Скринер</button>
+        <button type="button" data-dock-tab="trades" data-t="tab_trades">Сделки</button>
+        <button type="button" data-dock-tab="alertlog" data-t="tab_alertlog">Журнал алертов</button>
+        <button type="button" data-dock-tab="calendar" data-t="tab_calendar">Календарь</button>
+        <button type="button" data-dock-tab="news" data-t="tab_news">Новости</button>
+        <button type="button" class="tk-dock-toggle" id="tkDockToggle" data-tt="dock_toggle">▾</button>
+      </nav>
+      <div class="tk-dock-body">
+        <div data-dock-panel="tester"></div>
+        <div data-dock-panel="screener" hidden></div>
+        <div data-dock-panel="trades" hidden></div>
+        <div data-dock-panel="alertlog" hidden></div>
+        <div data-dock-panel="calendar" hidden></div>
+        <div data-dock-panel="news" hidden></div>
+      </div>
+    </section>
+  </main>
+  <aside class="tk-side" id="tkSide">
+    <nav class="tk-tabs">
+      <button type="button" data-side-tab="watchlist" data-t="tab_watchlist">Вотчлист</button>
+      <button type="button" data-side-tab="alerts" data-t="tab_alerts">Алерты</button>
+      <button type="button" data-side-tab="dom" data-t="tab_dom">Стакан</button>
+      <button type="button" data-side-tab="portfolio" data-t="tab_portfolio">Портфель</button>
+    </nav>
+    <div class="tk-side-body">
+      <div data-side-panel="watchlist"></div>
+      <div data-side-panel="alerts" hidden></div>
+      <div data-side-panel="dom" hidden></div>
+      <div data-side-panel="portfolio" hidden></div>
+    </div>
+  </aside>
+</div>
+<div class="tk-modal" id="tkModal" hidden></div>
+<div class="tk-pop" id="tkPop" hidden></div>
+<div class="tk-toasts" id="tkToasts" aria-live="polite"></div>
+<footer class="tk-credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts™ · Binance public market data</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="src/js/cloud-sync.js"></script>
+<script src="src/js/cloud-tools.js?v=20261011"></script>
+<script src="src/terminal/core.js?v=20261128"></script>
+<script src="src/terminal/indicators.js?v=20261128"></script>
+<script src="src/terminal/analysis.js?v=20261128"></script>
+<script src="src/terminal/i18n.js?v=20261128"></script>
+<script src="src/terminal/feed.js?v=20261128"></script>
+<script src="src/terminal/chart.js?v=20261128"></script>
+<script src="src/terminal/app.js?v=20261128"></script>
+<script src="src/terminal/panels.js?v=20261128"></script>
+</body>
+</html>
