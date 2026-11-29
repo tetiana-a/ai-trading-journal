@@ -841,7 +841,7 @@
       const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
       const handle = (x, y) => { if (sel && x != null && y != null) { ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = col; } };
       switch (d.tool) {
-        case 'hline': line(0, ya, size.width, ya); ctx.fillText(K.fmtPrice(d.a.price), 4, ya - 4); break;
+        case 'hline': line(0, ya, size.width, ya); ctx.fillText((d.label ? d.label + ' · ' : '') + K.fmtPrice(d.a.price), 4, ya - 4); break;
         case 'hray': line(xa, ya, size.width, ya); ctx.fillText(K.fmtPrice(d.a.price), xa + 4, ya - 4); handle(xa, ya); break;
         case 'vline': line(xa, 0, xa, size.height); break;
         case 'text': ctx.font = '13px Outfit, sans-serif'; ctx.fillText(d.text || '', xa, ya); handle(xa, ya + 4); break;
