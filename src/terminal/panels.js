@@ -624,13 +624,13 @@
         '<label>' + t('deep_bars') + '<select name="deep">' + [0, 5000, 10000, 20000, 40000].map(n => '<option value="' + n + '"' + (+b.deep === n ? ' selected' : '') + '>' + (n || '—') + '</option>').join('') + '</select></label>' +
         '<label class="tk-chk"><input type="checkbox" name="show"' + (b.show ? ' checked' : '') + '> ' + t('show_on_chart') + '</label></div>' +
         '<div class="tk-row"><button type="button" class="primary" data-run>▶ ' + t('run') + '</button><button type="button" data-btclear>' + t('clear') + '</button><button type="button" data-btcsv>CSV</button><span class="muted" data-btstatus></span></div><details><summary>' + t('script_help') + '</summary><p class="tk-hint mono">' + esc(I.SCRIPT_HELP) + '</p></details></form>' +
-        '<div class="tk-tester-out"><div class="tk-stats" data-stats></div><div class="tk-equity" data-equity></div><div class="tk-bt-trades" data-bttrades></div></div></div>';
+        '<div class="tk-tester-out"><div class="tk-stats" data-stats></div><div class="tk-bt-verdict" data-btverdict>' + this.btGuideHtml() + '</div><div class="tk-equity" data-equity></div><div class="tk-bt-trades" data-bttrades></div></div></div>';
       const form = root.querySelector('.tk-tester-form');
       form.addEventListener('submit', e => e.preventDefault());
       form.querySelector('[name=preset]').onchange = e => { b.preset = e.target.value; if (A.STRATEGIES[b.preset]) form.querySelector('[name=code]').value = A.STRATEGIES[b.preset].code; };
       form.querySelector('[name=code]').oninput = () => { form.querySelector('[name=preset]').value = 'custom'; b.preset = 'custom'; };
       root.querySelector('[data-run]').onclick = () => this.runBacktest(form);
-      root.querySelector('[data-btclear]').onclick = () => { this.btResult = null; root.querySelector('[data-stats]').innerHTML = ''; root.querySelector('[data-equity]').innerHTML = ''; root.querySelector('[data-bttrades]').innerHTML = ''; if (this.btPane) this.btPane.showBacktest(null); };
+      root.querySelector('[data-btclear]').onclick = () => { this.btResult = null; root.querySelector('[data-stats]').innerHTML = ''; root.querySelector('[data-btverdict]').innerHTML = this.btGuideHtml(); root.querySelector('[data-equity]').innerHTML = ''; root.querySelector('[data-bttrades]').innerHTML = ''; if (this.btPane) this.btPane.showBacktest(null); };
       root.querySelector('[data-btcsv]').onclick = () => {
         const r = this.btResult; if (!r) return;
         this.app.download('strategy_trades_' + (this.btKey || '') + '.csv', K.toCSV(['#', 'dir', 'entry_time', 'entry_price', 'exit_time', 'exit_price', 'qty', 'pnl', 'pnl_pct', 'fees', 'bars', 'reason', 'cum_pnl'], r.trades.map((x, k) => [k + 1, x.dir, new Date(this.btPane.realTime(x.entryTime) * 1000).toISOString(), x.entryPrice, new Date(this.btPane.realTime(x.exitTime) * 1000).toISOString(), x.exitPrice, x.qty, x.pnl, x.pnlPct, x.fees, x.bars, x.reason, x.cumPnl])), 'text/csv');
@@ -685,13 +685,34 @@
         status.textContent = t('bt_done') + ' · ' + bars.length.toLocaleString() + ' ' + t('bars') + (res.detailResolved ? ' · LTF ✓' + res.detailResolved : '');
       } catch (e) { status.textContent = '⚠ ' + e.message; }
     }
+    /** Before the first run: how to use the tester and where to look, in plain words. */
+    btGuideHtml() {
+      const t = this.t;
+      return '<details open class="tk-bt-guide"><summary>📘 ' + t('bg_how') + '</summary><ol>' + [1, 2, 3, 4, 5].map(i => '<li>' + t('bg_step' + i) + '</li>').join('') + '</ol></details>' +
+        '<details class="tk-bt-guide"><summary>👀 ' + t('bg_look') + '</summary><ol>' + [1, 2, 3, 4, 5, 6, 7].map(i => '<li>' + t('bg_look' + i) + '</li>').join('') + '</ol></details>';
+    }
+    /** After a run: verdict, why, what to try, checklist. */
+    btVerdictHtml(s, pane) {
+      const t = this.t, G = window.TKGrade; if (!G) return '';
+      const where = (pane && pane.ds ? pane.ds.key + ' ' + pane.ds.iv.label : '?');
+      const store = LS.get('tkt_bt_runs', {}), mem = G.remember(store, this.bt.code, where, s); LS.set('tkt_bt_runs', store);
+      const ck = G.checklist(s, this.bt, mem.others), v = G.verdict(ck);
+      const fill = (txt, p) => txt.replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? esc(String(p[k])) : m));
+      let h = '<div class="tk-bt-v ' + v + '"><b>' + { go: '✅', tune: '⚠️', no: '❌' }[v] + ' ' + t('bg_v_' + v) + '</b><small>' + esc(where) + ' · ' + t('bg_v_' + v + '_t') + '</small></div>';
+      h += '<div class="tk-bt-cols"><section><h5>' + t('bg_why') + '</h5><ul>' + G.reasons(s, this.bt).map(([k, p]) => '<li>' + fill(t(k), p) + '</li>').join('') + '</ul></section>';
+      h += '<section><h5>' + t('bg_try') + '</h5><ul>' + G.fixes(s, this.bt, this.bt.code).map(([k, code]) => '<li>' + t(k) + (code ? '<pre class="mono">' + esc(code) + '</pre>' : '') + '</li>').join('') + '</ul></section>';
+      h += '<section><h5>' + t('bg_check') + '</h5><ul class="tk-bt-ck">' + ck.map(([k, ok]) => '<li class="' + (ok ? 'ok' : 'no') + '">' + (ok ? '✅' : '⬜') + ' ' + t(k) + (k === 'ck_other' && mem.others.length ? ' <small>(' + esc(mem.others.join(', ')) + ')</small>' : '') + '</li>').join('') + '</ul><p class="tk-hint">' + t('bg_check_note') + '</p></section></div>';
+      return h + this.btGuideHtml().replace('<details open', '<details');
+    }
     drawBacktest(r, pane) {
       const t = this.t, s = r.stats, money = v => (v >= 0 ? '+' : '') + v.toFixed(2);
-      const card = (l, v, cls) => '<div><span>' + esc(t(l)) + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
+      const G = window.TKGrade, gr = G ? G.grades(s, this.bt) : {}, badge = { good: '✅', warn: '⚠️', bad: '❌', info: '' };
+      const card = (l, v, cls) => '<div class="g-' + (gr[l] || 'info') + '" title="' + esc(t('tip_' + l)) + '"><span>' + esc(t(l)) + ' <i>' + (badge[gr[l]] || '') + '</i></span><b class="' + (cls || '') + '">' + v + '</b></div>';
       $('[data-stats]').innerHTML = card('st_net', money(s.netProfit) + ' <small>' + K.fmtPct(s.netPct) + '</small>', s.netProfit >= 0 ? 'up' : 'down') + card('st_trades', s.trades + ' <small>L' + s.longs + ' / S' + s.shorts + '</small>') +
         card('st_winrate', s.winRate.toFixed(1) + '%') + card('st_pf', Number.isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞') + card('st_dd', s.maxDrawdown.toFixed(2) + ' <small>' + s.maxDrawdownPct.toFixed(2) + '%</small>', 'down') +
         card('st_avg', money(s.avgTrade)) + card('st_sharpe', s.sharpe.toFixed(2)) + card('st_sortino', s.sortino.toFixed(2)) + card('st_bh', K.fmtPct(s.buyHoldPct)) + card('st_exposure', s.exposurePct.toFixed(1) + '%') +
         card('st_fees', s.commission.toFixed(2)) + card('st_avgbars', s.avgBars.toFixed(1)) + card('st_largest_win', money(s.largestWin), 'up') + card('st_largest_loss', money(s.largestLoss), 'down') + card('st_ambiguous', String(s.ambiguousBars));
+      const vEl = $('[data-btverdict]'); if (vEl) vEl.innerHTML = this.btVerdictHtml(s, pane);
       const eqEl = $('[data-equity]');
       eqEl.innerHTML = '';
       if (this.eqChart) { try { this.eqChart.remove(); } catch (_) { /* gone */ } }
