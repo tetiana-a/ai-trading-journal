@@ -24,6 +24,7 @@
         LS.set('tkt_watchlists', this.wl); LS.set('tkt_wl_metals_added', true);
       }
       this.metals = window.TKMetals ? new window.TKMetals.MetalsPanel(this) : null;
+      this.official = window.TKNews ? new window.TKNews.OfficialPanel(this) : null;
       if (this.metals) setInterval(() => { if (this.app.ui.dock === 'metals' && this.app.ui.dockOpen && !document.hidden) this.metals.tick(); }, 5000);
       this.wlSort = { col: null, dir: -1 }; this.wlFlag = 0;
       this.alerts = LS.get('tkt_alerts', []);
@@ -57,9 +58,10 @@
       if (dock === 'screener') this.drawScreener();
       if (dock === 'forecast') this.loadForecast();
       if (dock === 'metals' && this.metals) this.metals.load();
+      if (dock === 'official' && this.official) this.official.load();
     }
-    onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); }
-    onPaneLoaded(pane) { if (pane === this.app.active) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); } }
+    onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); if (this.official) this.official.draw(); }
+    onPaneLoaded(pane) { if (pane === this.app.active) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); if (this.official) this.official.draw(); } }
     onActiveTick() { /* order book has its own stream */ }
 
     /* ================= ticker hub fan-out ================= */

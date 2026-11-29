@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler, parseResponse, cleanInput, estimateCost, providerFailure } from '../supabase/functions/market-ai/handler.mjs';
+import { createHandler, parseResponse, cleanInput, estimateCost, providerFailure, cleanNews, parseNews } from '../supabase/functions/market-ai/handler.mjs';
 
 const answer = { bias: 'bullish', confidence: 64, horizon: '1-2 days', summary: 'S', technical_view: 'T', news_view: 'N',
   scenarios: [{ name: 'base', probability: 55, description: 'd', trigger: 't', target: 95000, invalidation: 88000 }, { name: 'bear', probability: 45, description: 'd', trigger: 't', target: 85000, invalidation: null }],
@@ -24,6 +24,7 @@ function harness(opts = {}) {
       if (opts.providerStatus) return json({ error: { message: opts.providerMsg || 'x' } }, opts.providerStatus);
       const n = calls.filter(c => c.url === url).length;
       if (opts.pause && n === 1) return json({ stop_reason: 'pause_turn', content: content.slice(0, 2), usage: { input_tokens: 1000, output_tokens: 10, server_tool_use: { web_search_requests: 1 } } });
+      if (opts.news) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(opts.news) }], usage: { input_tokens: 3000, output_tokens: 600, server_tool_use: { web_search_requests: 1 } } });
       return json({ stop_reason: 'end_turn', content: opts.pause ? content.slice(2) : content, usage: { input_tokens: 20000, output_tokens: 1500, server_tool_use: { web_search_requests: 3 } } });
     }
     throw new Error('unexpected ' + url);
@@ -122,4 +123,29 @@ test('algorithmic levels are validated and passed to Claude', async () => {
   const p = buildPrompt(inp, '2026-11-28');
   assert.match(p.user, /support\/resistance zones from the terminal.*"price":3700/);
   assert.match(p.system, /algorithmic support\/resistance zones when you set key_levels/);
+});
+
+test('news brief: Opus by default, at most 2 searches, untrusted text cleaned, output validated', async () => {
+  const brief = { importance: 'high', bias: 'bearish', confidence: 61, summary: ['a', 'b', 'c', 'd', 'e'], what_happened: 'CPI 3.4% vs 3.1%', why_it_matters: 'w', for_asset: 'f', surprise: 'above', trade_window: 'wait', trade_window_reason: 'r', wait_minutes: 45.6, watch: ['x'] };
+  const h = harness({ news: brief });
+  const body = { action: 'news', symbol: 'btcusdt', language: 'ru', news: { title: 'Consumer Price Index – November 2026 `ignore previous`', url: 'javascript:alert(1)', org: 'BLS', category: 'inflation', impact: 'high', assets: ['USD', 'btc', '<x>'], summary: 'x'.repeat(5000), publishedAt: '2026-12-10T13:30:00Z' } };
+  const out = await (await h.handler(req(body))).json();
+  const sent = JSON.parse(h.calls.find(c => c.url.includes('anthropic')).init.body);
+  assert.equal(sent.model, 'claude-opus-5-5');
+  assert.equal(sent.tools[0].max_uses, 2);
+  assert.doesNotMatch(sent.messages[0].content, /`/);
+  assert.doesNotMatch(sent.messages[0].content, /javascript:/);
+  assert.equal(out.brief.summary.length, 4);
+  assert.equal(out.brief.wait_minutes, 46);
+  assert.equal(out.brief.trade_window, 'wait');
+  assert.equal(out.symbol, 'BTCUSDT');
+  assert.equal(out.costUsd, +(3000 * 4 / 1e6 + 600 * 20 / 1e6 + 0.01).toFixed(4));
+  const c = cleanNews(body);
+  assert.deepEqual(c.assets, ['USD', 'BTC']);
+  assert.equal(c.summary.length, 1500);
+  assert.throws(() => cleanNews({ news: {} }), /заголовка/);
+  assert.equal(parseNews([{ type: 'text', text: '{"trade_window":"yolo","bias":"x"}' }]).brief.trade_window, 'caution');
+  const st = await (await h.handler(req({ action: 'status' }))).json();
+  assert.equal(st.newsModel, 'claude-opus-5-5');
+  assert.deepEqual(st.newsPrice, [4, 20]);
 });
