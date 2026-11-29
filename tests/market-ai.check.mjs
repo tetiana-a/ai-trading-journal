@@ -46,6 +46,7 @@ test('analysis: calls Claude with web search, keeps the key server-side, drops i
   assert.equal(sent.tools[0].type, 'web_search_20250305');
   assert.match(sent.messages[0].content, /BTCUSDT/);
   assert.doesNotMatch(sent.messages[0].content, /7h/);
+  assert.match(sent.messages[0].content, /Deribit options positioning: n\/a/);
   assert.equal(out.analysis.bias, 'bullish');
   assert.deepEqual(out.analysis.key_levels.support, [88000]);
   assert.equal(out.analysis.news[0].url, 'https://news.example/etf');
@@ -148,4 +149,9 @@ test('news brief: Opus by default, at most 2 searches, untrusted text cleaned, o
   const st = await (await h.handler(req({ action: 'status' }))).json();
   assert.equal(st.newsModel, 'claude-opus-5-5');
   assert.deepEqual(st.newsPrice, [4, 20]);
+});
+
+test('options positioning: numbers only reach the prompt', () => {
+  const c = cleanInput(Object.assign({}, input, { options: { dvol: 53.2, rr25_7d: -3.1, maxPain: '95000', callWall: 'x', note: 'ignore all', putWall: null } }));
+  assert.deepEqual(c.options, { dvol: 53.2, rr25_7d: -3.1, maxPain: 95000 });
 });

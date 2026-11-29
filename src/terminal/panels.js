@@ -25,6 +25,7 @@
       }
       this.metals = window.TKMetals ? new window.TKMetals.MetalsPanel(this) : null;
       this.official = window.TKNews ? new window.TKNews.OfficialPanel(this) : null;
+      this.options = window.TKOptions ? new window.TKOptions.OptionsPanel(this) : null;
       if (this.metals) setInterval(() => { if (this.app.ui.dock === 'metals' && this.app.ui.dockOpen && !document.hidden) this.metals.tick(); }, 5000);
       this.wlSort = { col: null, dir: -1 }; this.wlFlag = 0;
       this.alerts = LS.get('tkt_alerts', []);
@@ -59,8 +60,9 @@
       if (dock === 'forecast') this.loadForecast();
       if (dock === 'metals' && this.metals) this.metals.load();
       if (dock === 'official' && this.official) this.official.load();
+      if (dock === 'options' && this.options) this.options.load();
     }
-    onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); if (this.official) this.official.draw(); }
+    onActive(pane) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); if (this.official) this.official.draw(); if (this.options && this.options.isVisible() && !this.options.cur) this.options.load(); }
     onPaneLoaded(pane) { if (pane === this.app.active) { if (this.app.ui.side === 'dom') this.startDom(); this.renderTrades(); if (this.app.ui.dock === 'forecast') this.loadForecast(); if (this.official) this.official.draw(); } }
     onActiveTick() { /* order book has its own stream */ }
 
@@ -978,7 +980,8 @@
       this.aiBusy = true; this.aiError = null; this.drawForecast();
       try {
         if (this.metals && !this.metals.loadedAt && /^(XAU|XAG|XPT|XPD|COPPER|PAXG|XAUT)USDT$/.test(s.symbol)) await this.metals.load().catch(() => {});
-        const r = await this.aiInvoke({ symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, derivs: this.dv && this.dv.key === key && window.TKDerivs ? window.TKDerivs.aiContext(this.dv.data) : {}, levels: this.aiLevels(), events: this.pm && this.pm.data && window.TKMacro ? window.TKMacro.aiEvents(this.pm.data.markets, s.symbol, 12) : [], context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
+        const options = this.options ? await this.options.aiContext(s.symbol).catch(() => ({})) : {};
+        const r = await this.aiInvoke({ options, symbol: s.symbol, market: s.market, horizon, price, technical, closes: (fc.closes || {})[tf] || [], closesTf: tf, derivs: this.dv && this.dv.key === key && window.TKDerivs ? window.TKDerivs.aiContext(this.dv.data) : {}, levels: this.aiLevels(), events: this.pm && this.pm.data && window.TKMacro ? window.TKMacro.aiEvents(this.pm.data.markets, s.symbol, 12) : [], context: Object.assign({ change24: row.changePct, volume24Usd: row.quoteVolume, high24: row.high, low24: row.low }, this.metals ? this.metals.aiContext(s.symbol) : {}), language: this.app.lang });
         const store = this.aiStore();
         store[key + '|' + horizon] = r;
         if (window.TKAccuracy) window.TKAccuracy.add(window.TKAccuracy.fromAi(r, key, horizon, window.TKAccuracy.bandFrom(fc.data, horizon), Date.now()));
