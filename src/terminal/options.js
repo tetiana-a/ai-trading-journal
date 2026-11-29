@@ -114,7 +114,8 @@
     const d = dvolStats(dvol, now), rv = hv && hv.length ? hv[hv.length - 1][1] : NaN;
     return { index, expiries: ex, front, week, month, key, oiCoins: totC + totP, oiUsd: (totC + totP) * index, pcr: totC > 0 ? totP / totC : NaN,
       dvol: d.last, dvolChg24: d.chg24, dvolPctile: d.pctile, dvolSeries: d.series, rv, ivRv: d.last - rv,
-      term: front && month && front !== month ? front.atm - month.atm : NaN };
+      // short expiries (hours to a day) are noisy, so the term slope compares the ~1-week and ~1-month expiries
+      term: week && month && week !== month ? week.atm - month.atm : NaN };
   }
   function dvolStats(rows, now) {
     const s = (rows || []).filter(r => isFinite(r[4])).map(r => [r[0], r[4]]);
