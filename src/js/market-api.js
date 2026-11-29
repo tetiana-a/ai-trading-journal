@@ -98,6 +98,8 @@ function mt5Quote(ticker) {
  * @param {string} ticker
  * @returns {Promise<{price:number, source:'mt5'|'coinbase'|'binance', approximate:boolean, bid?:number, ask?:number, digits?:number}|null>}
  */
+const METAL_BASE = /^(XAU|XAG|XPT|XPD|COPPER)/;
+
 async function fetchAssetQuote(ticker) {
   const text = String(ticker || '').trim();
   if (!text) return null;
@@ -111,8 +113,18 @@ async function fetchAssetQuote(ticker) {
     return base > 0 && quote > 0 ? { price: quote / base, source: 'coinbase', approximate: true } : null;
   }
 
-  const upper = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const gold = /^XAUUSD/.test(upper);
+  // Metals and perpetuals (BTCUSDT.P) are priced from Binance USDⓈ-M futures: XAU, XAG, XPT, XPD, COPPER trade there.
+  const raw = text.toUpperCase().replace(/\s+/g, '');
+  const perp = /(\.P|PERP)$/.test(raw), core = raw.replace(/(\.P|PERP)$/, '').replace(/[^A-Z0-9]/g, '');
+  if (perp || (METAL_BASE.test(core) && !/^(XAUT|PAXG)/.test(core))) {
+    const fut = binanceSymbol(core);
+    const data = fut ? await fetchJson(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${encodeURIComponent(fut)}`) : null;
+    const price = Number(data?.price);
+    if (price > 0) return { price, source: 'binance_futures', symbol: fut, approximate: false };
+  }
+
+  const upper = core;
+  const gold = /^XAUUSD/.test(upper) || upper === 'XAU';
   const symbol = gold ? 'PAXGUSDT' : binanceSymbol(text);
   if (!symbol) return null;
   const known = quoteCache.crypto && Date.now() - quoteCache.cryptoAt < QUOTE_CACHE_MS ? quoteCache.crypto.get(symbol) : null;

@@ -125,24 +125,41 @@ function priceSourceLabel(quote, t) {
     return t.src_mt5 + spread;
   }
   if (quote.source === 'coinbase') return t.src_coinbase;
+  if (quote.source === 'binance_futures') return `${t.src_binance_fut || 'Binance futures'} ${quote.symbol}.P`;
   return quote.approximate ? t.src_gold : t.src_binance;
 }
 
-async function showLivePrice(requestId, quiet) {
+/* The entry price fills itself with the current price of the asset being typed.
+   It counts as "automatic" only while the field still holds the value we put there:
+   once the trader types a price (or a template fills one), we never overwrite it. */
+const fEntryInput = document.getElementById('fEntry');
+let autoEntryValue = null;
+function quotePlaces(quote) { return Number.isInteger(quote.digits) ? quote.digits : quote.price >= 20 ? 3 : quote.price >= 1 ? 5 : 8; }
+function entryIsAuto() { return autoEntryValue !== null && fEntryInput.value === autoEntryValue; }
+function setEntry(quote, auto) {
+  fEntryInput.value = String(Number(quote.price.toFixed(quotePlaces(quote))));
+  autoEntryValue = auto ? fEntryInput.value : null;
+  fEntryInput.classList.toggle('auto-price', !!auto);
+  fEntryInput.dispatchEvent(new Event('input', { bubbles:true }));
+}
+fEntryInput.addEventListener('input', () => { if (!entryIsAuto()) { autoEntryValue = null; fEntryInput.classList.remove('auto-price'); } });
+
+async function showLivePrice(requestId, quiet, fill) {
   const val = fTickerInput.value.trim();
   if (!val) return;
   const quote = await fetchAssetQuote(val);
   if (requestId !== priceRequestId) return;
   const t = translations[currentLang];
   if (quote) {
-    livePriceHint.textContent = `${t.hint_price} ${formatQuote(quote.price, quote.digits)} · ${priceSourceLabel(quote, t)} ${t.hint_click}`;
+    if (fill && (fEntryInput.value === '' || entryIsAuto())) setEntry(quote, true);
+    const note = entryIsAuto() ? (t.hint_auto || '') : t.hint_click;
+    livePriceHint.textContent = `${t.hint_price} ${formatQuote(quote.price, quote.digits)} · ${priceSourceLabel(quote, t)} ${note}`;
     livePriceHint.onclick = () => {
       if (requestId !== priceRequestId) return;
-      // Insert the number itself, rounded the way the instrument is quoted.
-      const places = Number.isInteger(quote.digits) ? quote.digits : quote.price >= 20 ? 3 : quote.price >= 1 ? 5 : 8;
-      document.getElementById('fEntry').value = Number(quote.price.toFixed(places));
-      document.getElementById('fEntry').dispatchEvent(new Event('input', { bubbles:true }));
-      document.getElementById('fEntry').focus();
+      // Insert the number itself, rounded the way the instrument is quoted; a manual insert is the trader's choice.
+      setEntry(quote, false);
+      fEntryInput.focus();
+      livePriceHint.textContent = `${t.hint_price} ${formatQuote(quote.price, quote.digits)} · ${priceSourceLabel(quote, t)} ${t.hint_click}`;
     };
   } else if (!quiet) {
     // A failed refresh keeps the last shown price; only a fresh lookup reports "not found".
@@ -162,7 +179,7 @@ fTickerInput.addEventListener('input', () => {
   if (!val) { livePriceHint.textContent = ''; return; }
 
   priceDebounce = setTimeout(async () => {
-    await showLivePrice(requestId, false);
+    await showLivePrice(requestId, false, true);
     if (requestId !== priceRequestId) return;
     priceRefresh = setInterval(() => { if (!document.hidden) showLivePrice(requestId, true); }, PRICE_REFRESH_MS);
   }, 400);
@@ -524,6 +541,8 @@ document.getElementById('btnAdd').addEventListener('click', async () => {
   renderFormScreenshots();
   livePriceHint.textContent = '';
   livePriceHint.onclick = null;
+  autoEntryValue = null;
+  fEntryInput.classList.remove('auto-price');
   clearTimeout(priceDebounce);
   priceRequestId++;
   document.dispatchEvent(new CustomEvent('journal:trade-added', { detail:tr }));
