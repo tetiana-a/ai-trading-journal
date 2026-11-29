@@ -99,7 +99,11 @@
 
   /* ================= UI panel ================= */
   class RatesPanel {
-    constructor(panels) { this.p = panels; this.app = panels.app; this.data = null; this.at = 0; this.busy = false; this.err = null; this.focus = null; }
+    constructor(panels) {
+      this.p = panels; this.app = panels.app; this.data = null; this.at = 0; this.busy = false; this.err = null; this.focus = null;
+      // Treasury publishes once per trading day; while the tab is open, check for a new curve every hour
+      setInterval(() => { const r = this.root; if (r && !r.hidden && r.offsetParent && !document.hidden) this.load(true); }, 60 * 60000);
+    }
     t(k) { return this.app.t(k); }
     get root() { return document.querySelector('[data-dock-panel="rates"]'); }
     async load(force) {

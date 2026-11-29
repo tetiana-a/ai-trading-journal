@@ -65,6 +65,7 @@
       F.streams.spot.listeners.add(s => this.netStatus(s));
       if (window.TKPanels) this.panels = new window.TKPanels(this);
       if (window.TKCommand) this.cmd = new window.TKCommand.CommandLine(this);
+      if (window.TKGuide) this.guide = new window.TKGuide(this);
       this.applyI18n();
       this.applyUi();
     }
@@ -145,6 +146,7 @@
       document.body.classList.toggle('dock-closed', !this.ui.dockOpen);
       document.body.classList.toggle('side-closed', !this.ui.sideOpen);
       if (this.panels) this.panels.onTab(this.ui.side, this.ui.dock);
+      if (this.guide) this.guide.update();
       this.persist();
     }
 
