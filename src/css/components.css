@@ -673,3 +673,4 @@ body.radio-on #bgCanvas{
   .radio-dock,.radio-launcher,.radio-play,.radio-skip,.sys-card,.arch div{transition:none!important}
 }
 .f-input.auto-price{border-color:color-mix(in srgb,var(--accent) 55%,var(--line2));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}
+.badge.terminal-link{margin-left:6px;color:var(--accent,#c9a96e);border-color:currentColor;text-transform:none;letter-spacing:0;white-space:nowrap}

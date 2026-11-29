@@ -32,6 +32,7 @@
       this.alerts = LS.get('tkt_alerts', []);
       this.alertLog = LS.get('tkt_alertlog', []);
       this.paper = LS.get('tkt_paper', null) || this.freshPaper();
+      this.initJournalSync();
       this.pf = LS.get('tkt_portfolios', null) || { active: 'p1', list: [{ id: 'p1', name: 'Main', tx: [] }] };
       this.feeds = new Map(); this.alertMem = new Map(); this.wlCooldown = new Map(); this.samples = new Map();
       this.ticket = { side: 'buy', type: 'market', usdt: 100, lev: 1, price: '', sl: '', tp: '' };
@@ -429,7 +430,8 @@
         else if (b.hasAttribute('data-place')) this.placeOrder();
         else if (b.dataset.closePos) this.closePosition(b.dataset.closePos, NaN, 'manual');
         else if (b.dataset.cancel) { this.paper.orders = this.paper.orders.filter(o => o.id !== b.dataset.cancel); this.savePaper(); this.drawPaper(); }
-        else if (b.hasAttribute('data-reset-paper')) { if (confirm(t('reset_paper') + '?')) { this.paper = this.freshPaper(); this.savePaper(); this.drawPaper(); this.renderTrades(); } }
+        else if (b.hasAttribute('data-reset-paper')) { if (confirm(t('reset_paper') + '?')) { Object.keys(this.paper.positions).forEach(k => this.closePosition(k, NaN, 'reset')); this.paper = this.freshPaper(); this.savePaper(); this.drawPaper(); this.renderTrades(); } }
+        else if (b.hasAttribute('data-jsync')) this.jsyncClick();
       };
       root.oninput = e => { const k = e.target.dataset.tk; if (k) this.ticket[k] = e.target.value; };
       this.drawPaper();
@@ -498,7 +500,8 @@
       if (usdt > free + 1e-9) { this.app.toast(this.t('balance') + ': ' + free.toFixed(2) + ' USDT'); return; }
       this.paper.balance -= notional * fee;
       if (pos) { const q = pos.qty + qty; pos.entry = (pos.entry * pos.qty + price * qty) / q; pos.qty = q; pos.margin += usdt; pos.fees += notional * fee; if (Number.isFinite(sl)) pos.sl = sl; if (Number.isFinite(tp)) pos.tp = tp; }
-      else this.paper.positions[key] = { side: dir, qty, entry: price, lev, margin: usdt, sl: Number.isFinite(sl) ? sl : null, tp: Number.isFinite(tp) ? tp : null, openedAt: Math.floor(Date.now() / 1000), fees: notional * fee };
+      else this.paper.positions[key] = { id: uid(), side: dir, qty, entry: price, lev, margin: usdt, sl: Number.isFinite(sl) ? sl : null, tp: Number.isFinite(tp) ? tp : null, openedAt: Math.floor(Date.now() / 1000), fees: notional * fee };
+      this.jsyncOpen(key, this.paper.positions[key]);
       this.savePaper();
       this.app.toast('Paper ' + side.toUpperCase() + ' ' + key + ' @ ' + K.fmtPrice(price), 'ok');
     }
@@ -507,10 +510,11 @@
       const gross = (pos.side === 'long' ? price - pos.entry : pos.entry - price) * qty;
       const exitFee = price * qty * fee, entryFeePart = pos.fees * qty / pos.qty;
       this.paper.balance += gross - exitFee;
-      this.paper.history.unshift({ id: uid(), key, side: pos.side === 'long' ? 'buy' : 'sell', entry: pos.entry, exit: price, qty, pnl: gross - exitFee - entryFeePart, fees: exitFee + entryFeePart, openedAt: pos.openedAt, closedAt: Math.floor(Date.now() / 1000), reason, sl: pos.sl, tp: pos.tp, lev: pos.lev });
+      this.paper.history.unshift({ id: uid(), key, side: pos.side === 'long' ? 'buy' : 'sell', entry: pos.entry, exit: price, qty, pnl: gross - exitFee - entryFeePart, fees: exitFee + entryFeePart, openedAt: pos.openedAt, closedAt: Math.floor(Date.now() / 1000), reason, sl: pos.sl, tp: pos.tp, lev: pos.lev, posId: pos.id });
       this.paper.history = this.paper.history.slice(0, 500);
       pos.margin *= 1 - qty / pos.qty; pos.fees -= entryFeePart; pos.qty -= qty;
-      if (pos.qty <= 1e-12) delete this.paper.positions[key];
+      if (pos.qty <= 1e-12) { delete this.paper.positions[key]; this.jsyncClosed(key, pos); }
+      else this.jsyncOpen(key, pos);
       this.renderTrades();
     }
     closePosition(key, price, reason) {
@@ -540,12 +544,85 @@
       }
       if (changed) { this.savePaper(); this.app.toast('Paper: ' + this.t('history'), 'ok'); }
     }
+    /* ---------- live link with the trade journal (TKSync) ---------- */
+    initJournalSync() {
+      const S = window.TKSync;
+      this.jsync = null;
+      if (!S) return;
+      this.jsync = new S.Syncer({ load: () => LS.get('tkt_jsync', null), save: st => LS.set('tkt_jsync', st), cloud: () => window.TradingCloud || null, notify: ids => S.notifyJournal(ids), now: () => Date.now() });
+      this.jsync.onChange(() => { this.paperDirty = true; });
+      // positions opened before the link existed get an id and are sent once
+      let changed = false;
+      for (const [k, p] of Object.entries(this.paper.positions)) if (!p.id) { p.id = uid(); changed = true; this.jsyncOpen(k, p); }
+      if (changed) LS.set('tkt_paper', this.paper);
+      const go = () => { if (!document.hidden) this.syncJournal(); };
+      setTimeout(go, 2500);
+      setInterval(go, 60000);
+      window.addEventListener('online', go);
+      document.addEventListener('visibilitychange', go);
+      document.addEventListener('journal:cloud-session', go);
+      try { if (typeof BroadcastChannel !== 'undefined') { this.jchan = new BroadcastChannel(S.CHANNEL); this.jchan.onmessage = e => { if (e.data && e.data.type === 'journal-closed') this.syncJournal(); }; } } catch (_) { /* ignore */ }
+    }
+    syncOn() { return !!this.jsync && this.app.settings.journalSync !== false; }
+    jsyncOpen(key, pos) {
+      if (!this.syncOn() || !pos.id) return;
+      this.jsync.enqueue(window.TKSync.openTrade(key, pos, { deposit: this.app.settings.paperBalance }));
+      this.syncSoon();
+    }
+    jsyncClosed(key, pos) {
+      if (!this.syncOn() || !pos.id) return;
+      const pieces = this.paper.history.filter(h => h.posId === pos.id);
+      if (!pieces.length) return;
+      pieces.forEach(h => { h.sent = true; });
+      this.jsync.enqueue(window.TKSync.closedTrade(key, pos, pieces, { deposit: this.app.settings.paperBalance }));
+      this.syncSoon();
+    }
+    syncSoon() { clearTimeout(this.syncT); this.syncT = setTimeout(() => this.syncJournal(), 1200); }
+    async syncJournal() {
+      if (!this.syncOn()) return;
+      const P = window.TKSync.PREFIX;
+      const open = Object.entries(this.paper.positions).filter(([, p]) => p.id);
+      const closed = await this.jsync.flush(open.map(([, p]) => P + p.id));
+      let n = 0;
+      for (const id of closed || []) {
+        const hit = open.find(([, p]) => P + p.id === id);
+        if (!hit || this.paper.positions[hit[0]] !== hit[1]) continue;
+        const before = Object.keys(this.paper.positions).length;
+        this.closePosition(hit[0], NaN, 'journal');
+        if (Object.keys(this.paper.positions).length < before) { n++; this.app.toast(this.t('js_closed') + ': ' + hit[0], 'ok', 6000); }
+      }
+      if (n) this.syncSoon();
+    }
+    jsyncChip() {
+      const t = this.t;
+      if (!this.jsync) return '';
+      if (!this.syncOn()) return '<button type="button" class="tk-jsync off" data-jsync title="' + esc(t('js_tip')) + '">🔗 ' + t('js_off') + '</button>';
+      const st = this.jsync.status();
+      let cls = 'ok', txt = '✓ ' + t('js_ok');
+      if (st.lastErr === 'login') { cls = 'warn'; txt = '🔑 ' + t('js_login') + (st.pending ? ' · ' + st.pending : ''); }
+      else if (st.lastErr) { cls = 'bad'; txt = '⚠ ' + t('js_err') + (st.pending ? ' · ' + st.pending : ''); }
+      else if (st.pending) { cls = 'warn'; txt = '⏳ ' + t('js_wait') + ' ' + st.pending; }
+      else if (!st.lastOk) { cls = 'warn'; txt = '🔗 ' + t('js_ready'); }
+      const tip = t('js_tip') + (st.lastOk ? '\n' + t('js_last') + ': ' + new Date(st.lastOk).toLocaleTimeString() : '') + (st.lastErr && st.lastErr !== 'login' ? '\n' + st.lastErr : '');
+      return '<button type="button" class="tk-jsync ' + cls + '" data-jsync title="' + esc(tip) + '">' + esc(txt) + '</button>';
+    }
+    jsyncAllOpen() {
+      if (!this.syncOn()) return;
+      for (const [k, p] of Object.entries(this.paper.positions)) { if (!p.id) p.id = uid(); this.jsyncOpen(k, p); }
+      this.savePaper();
+    }
+    jsyncClick() {
+      if (!this.syncOn()) { this.app.settings.journalSync = true; LS.set('tkt_settings', this.app.settings); this.jsyncAllOpen(); this.drawPaper(); return; }
+      const st = this.jsync.status();
+      if (st.lastErr === 'login') this.app.toast(this.t('js_login_help'), '', 9000);
+      this.syncJournal().then(() => this.drawPaper());
+    }
     drawPaper() {
       this.paperDirty = false;
       const el = $('[data-side-panel="dom"] [data-paper]'); if (!el) return;
       const t = this.t, eq = this.equity();
       const pos = Object.entries(this.paper.positions);
-      el.innerHTML = '<div class="tk-acct"><span>' + t('balance') + ' <b>' + this.paper.balance.toFixed(2) + '</b></span><span>' + t('equity') + ' <b class="' + (eq >= this.paper.balance ? 'up' : 'down') + '">' + eq.toFixed(2) + '</b></span><button type="button" data-reset-paper title="' + esc(t('reset_paper')) + '">↺</button></div>' +
+      el.innerHTML = '<div class="tk-acct"><span>' + t('balance') + ' <b>' + this.paper.balance.toFixed(2) + '</b></span><span>' + t('equity') + ' <b class="' + (eq >= this.paper.balance ? 'up' : 'down') + '">' + eq.toFixed(2) + '</b></span>' + this.jsyncChip() + '<button type="button" data-reset-paper title="' + esc(t('reset_paper')) + '">↺</button></div>' +
         '<h4>' + t('positions') + '</h4>' + (pos.length ? pos.map(([k, p]) => { const u = this.upnl(k, p); return '<div class="tk-pos"><b class="' + (p.side === 'long' ? 'up' : 'down') + '">' + p.side.toUpperCase() + ' ×' + p.lev + '</b> ' + esc(k) + ' <span>' + (+p.qty.toPrecision(4)) + ' @ ' + K.fmtPrice(p.entry) + '</span> <i class="' + (u >= 0 ? 'up' : 'down') + '">' + (u >= 0 ? '+' : '') + u.toFixed(2) + '</i>' + (p.sl ? ' <small>SL ' + K.fmtPrice(p.sl) + '</small>' : '') + (p.tp ? ' <small>TP ' + K.fmtPrice(p.tp) + '</small>' : '') + ' <button type="button" data-close-pos="' + esc(k) + '">' + t('flatten') + '</button></div>'; }).join('') : '<p class="tk-hint">' + t('no_positions') + '</p>') +
         (this.paper.orders.length ? '<h4>' + t('orders') + '</h4>' + this.paper.orders.map(o => '<div class="tk-pos"><b class="' + (o.side === 'buy' ? 'up' : 'down') + '">' + o.side.toUpperCase() + '</b> ' + esc(o.key) + ' ' + K.fmtPrice(o.price) + ' · ' + o.usdt + '$ ×' + o.lev + ' <button type="button" data-cancel="' + o.id + '">' + t('cancel_order') + '</button></div>').join('') : '');
     }
@@ -1044,7 +1121,7 @@
       const rep = pane ? pane.replay.trades : [];
       const row = (x, key) => '<tr><td>' + esc(key) + '</td><td class="' + (x.side === 'buy' ? 'up' : 'down') + '">' + (x.side === 'buy' ? 'LONG' : 'SHORT') + '</td><td class="num">' + K.fmtPrice(x.entry) + '</td><td class="num">' + K.fmtPrice(x.exit) + '</td><td class="num ' + (x.pnl >= 0 ? 'up' : 'down') + '">' + (x.pnl >= 0 ? '+' : '') + x.pnl.toFixed(2) + '</td><td class="muted">' + esc(x.reason) + '</td><td class="muted">' + fmtTime(x.closedAt || x.exitTime) + '</td></tr>';
       root.innerHTML = '<div class="tk-cols2"><div><h4>' + t('trades_replay') + ' <button type="button" data-tj="replay">→ ' + t('journal') + '</button></h4><table class="tk-table"><tbody>' + rep.slice().reverse().map(x => row(x, pane.ds ? pane.ds.key : '')).join('') + '</tbody></table></div>' +
-        '<div><h4>' + t('trades_paper') + ' <button type="button" data-tj="paper">→ ' + t('journal') + '</button></h4><table class="tk-table"><tbody>' + this.paper.history.slice(0, 200).map(x => row(x, x.key)).join('') + '</tbody></table></div></div>';
+        '<div><h4>' + t('trades_paper') + ' <button type="button" data-tj="paper">→ ' + t('journal') + '</button></h4>' + (this.syncOn() ? '<p class="tk-hint">' + t('js_note') + '</p>' : '') + '<table class="tk-table"><tbody>' + this.paper.history.slice(0, 200).map(x => row(x, x.key)).join('') + '</tbody></table></div></div>';
       root.onclick = e => {
         const b = e.target.closest('[data-tj]'); if (!b) return;
         if (b.dataset.tj === 'replay' && pane) this.app.replayToJournal(pane);

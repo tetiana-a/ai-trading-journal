@@ -126,6 +126,34 @@
     return rows.length;
   };
 
+  /**
+   * Pro Terminal sync: `list` are trades built by the terminal (TKSync). Fields the trader wrote in
+   * the journal are kept (`merge`), trades the trader already closed in the journal are not reopened,
+   * and the stored rows of `openIds` are returned so the terminal can follow closes made in the journal.
+   */
+  cloud.terminalSync = async function terminalSync(list, openIds, merge) {
+    const session = await cloud.session();
+    if (!session) throw new Error('Сначала войди по email');
+    const ids = Array.from(new Set((list || []).map(t => String(t.id)).concat((openIds || []).map(String))));
+    const rows = [];
+    for (let start = 0; start < ids.length; start += 100) {
+      const { data, error } = await client.from('trades')
+        .select('external_id,status,exit,notes,emotion,entry_reason,exit_reason,setup,session,strategy,timeframe,planned_risk_pct,planned_rr,account_label,deposit,tags,screenshot_paths,details')
+        .eq('user_id', session.user.id).in('external_id', ids.slice(start, start + 100));
+      if (error) throw error;
+      rows.push(...(data || []));
+    }
+    const byId = new Map(rows.map(r => [String(r.external_id), r]));
+    const out = [];
+    for (const t of list || []) {
+      const row = byId.get(String(t.id));
+      if (row && row.status === 'closed' && t.status !== 'closed') continue; // closed in the journal: the terminal follows
+      out.push(typeof merge === 'function' ? merge(t, row) : t);
+    }
+    const pushed = out.length ? await cloud.pushTrades(out) : 0;
+    return { pushed, rows };
+  };
+
   cloud.deleteTrade = async function deleteTrade(externalId) {
     const session = await cloud.session();
     if (!session) throw new Error('Сначала войди по email');
