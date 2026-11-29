@@ -93,9 +93,11 @@
       ['ck_other', (others || []).length > 0]
     ];
   }
-  function verdict(list) {
-    const ok = list.filter(x => x[1]).length, core = list.slice(1, 3).every(x => x[1]);
-    return ok === list.length ? 'go' : core ? 'tune' : 'no';
+  /** go = every check passed; tune = makes money with a bearable drawdown; no = loses money or the hole is too deep. */
+  function verdict(list, s) {
+    if (list.every(x => x[1])) return 'go';
+    const earns = s ? s.profitFactor >= 1 && s.netProfit > 0 : list[1][1], bearable = s ? s.maxDrawdownPct <= 20 : list[2][1];
+    return earns && bearable ? 'tune' : 'no';
   }
 
   return { grades, reasons, fixes, remember, checklist, verdict };

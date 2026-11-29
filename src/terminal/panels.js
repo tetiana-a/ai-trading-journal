@@ -696,7 +696,7 @@
       const t = this.t, G = window.TKGrade; if (!G) return '';
       const where = (pane && pane.ds ? pane.ds.key + ' ' + pane.ds.iv.label : '?');
       const store = LS.get('tkt_bt_runs', {}), mem = G.remember(store, this.bt.code, where, s); LS.set('tkt_bt_runs', store);
-      const ck = G.checklist(s, this.bt, mem.others), v = G.verdict(ck);
+      const ck = G.checklist(s, this.bt, mem.others), v = G.verdict(ck, s);
       const fill = (txt, p) => txt.replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? esc(String(p[k])) : m));
       let h = '<div class="tk-bt-v ' + v + '"><b>' + { go: '✅', tune: '⚠️', no: '❌' }[v] + ' ' + t('bg_v_' + v) + '</b><small>' + esc(where) + ' · ' + t('bg_v_' + v + '_t') + '</small></div>';
       h += '<div class="tk-bt-cols"><section><h5>' + t('bg_why') + '</h5><ul>' + G.reasons(s, this.bt).map(([k, p]) => '<li>' + fill(t(k), p) + '</li>').join('') + '</ul></section>';

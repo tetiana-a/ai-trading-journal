@@ -21,14 +21,16 @@ test('reasons explain the loss and fixes suggest a trend filter, stops and more 
 });
 
 test('checklist, verdict and cross-asset memory', () => {
-  expect(G.verdict(G.checklist(lost, opts, []))).toBe('no');
+  expect(G.verdict(G.checklist(lost, opts, []), lost)).toBe('no');
+  const thin = Object.assign({}, lost, { netProfit: 175, netPct: 1.76, trades: 190, profitFactor: 1.05, maxDrawdownPct: 12.7, largestWin: 300, largestLoss: -89 });
+  expect(G.verdict(G.checklist(thin, opts, []), thin)).toBe('tune');
   const good = Object.assign({}, lost, { netProfit: 2500, netPct: 25, trades: 180, profitFactor: 1.6, maxDrawdownPct: 12, largestWin: 300, largestLoss: -250 });
   const store = {};
   let m = G.remember(store, 'code A', 'BTCUSDT 1h', good);
   expect(m.others).toEqual([]);
-  expect(G.verdict(G.checklist(good, opts, m.others))).toBe('tune');
+  expect(G.verdict(G.checklist(good, opts, m.others), good)).toBe('tune');
   m = G.remember(store, 'code   A', 'XAUUSDT.P 1h', good); // whitespace does not change the rules
   expect(m.others).toEqual(['BTCUSDT 1h']);
-  expect(G.verdict(G.checklist(good, opts, m.others))).toBe('go');
+  expect(G.verdict(G.checklist(good, opts, m.others), good)).toBe('go');
   expect(G.remember(store, 'code B', 'BTCUSDT 1h', good).others).toEqual([]);
 });
