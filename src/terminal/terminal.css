@@ -153,6 +153,11 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:12px;width:100%;resize
 .tk-seg .buy.on{color:var(--tk-up);border-color:var(--tk-up)}.tk-seg .sell.on{color:var(--tk-down);border-color:var(--tk-down)}
 .tk-acct{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:12px}
 .tk-acct b{font-family:'JetBrains Mono',monospace}
+.tk-jsync{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--tk-line,#2a2f3a);background:transparent;cursor:pointer;white-space:nowrap}
+.tk-jsync.ok{color:#26a69a;border-color:rgba(38,166,154,.5)}
+.tk-jsync.warn{color:#f0b90b;border-color:rgba(240,185,11,.5)}
+.tk-jsync.bad{color:#ef5350;border-color:rgba(239,83,80,.5)}
+.tk-jsync.off{opacity:.65}
 .tk-pos{font-size:12px;padding:4px 0;border-top:1px solid var(--tk-line)}
 .tk-pos i{font-style:normal;font-family:'JetBrains Mono',monospace}
 .tk-pos button{min-height:22px!important;padding:0 6px!important;float:right}

@@ -18,11 +18,14 @@ function cloudStatus(message) {
   const state = document.getElementById('cloudState');
   if (state) state.textContent = message;
 }
-async function loadTrades() {
+async function loadTrades(soft) {
   const version = ++tradeLoadVersion;
-  trades = [];
-  tradesLoaded = false;
-  renderAll();
+  // a soft reload (a change reported by Pro Terminal) keeps the table on screen until fresh rows arrive
+  if (!soft || !tradesLoaded) {
+    trades = [];
+    tradesLoaded = false;
+    renderAll();
+  }
   try {
     if (!window.TradingCloud) throw new Error('Supabase недоступен. Обнови страницу.');
     const session = await window.TradingCloud.session();
@@ -81,6 +84,7 @@ async function loadTrades() {
         });
         trades = Array.from(byId.values());
     tradesLoaded = true;
+    lastTradesLoad = Date.now();
     cloudStatus('Загружено из Supabase: ' + trades.length + ' сделок.');
   } catch (e) {
     if (version === tradeLoadVersion) cloudStatus('Не удалось загрузить сделки: ' + e.message);
@@ -107,6 +111,32 @@ async function saveTrades(changedTrades = trades) {
 }
 
 document.addEventListener('journal:cloud-session', () => { loadTrades(); });
+
+/* ===== Live link with Pro Terminal =====
+ * Paper trades opened/closed in the terminal are written to Supabase by the terminal (TKSync).
+ * A journal tab in the same browser reloads as soon as the terminal reports a change; on other
+ * devices the journal catches up when the tab becomes visible again. */
+const TERMINAL_CHANNEL = 'tk-journal';
+let lastTradesLoad = 0, terminalReloadPending = false, terminalReloadTimer;
+function journalBusy() { return !!closingTradeId || !!document.querySelector('.modal-overlay.show'); }
+function reloadFromTerminal() {
+  clearTimeout(terminalReloadTimer);
+  terminalReloadTimer = setTimeout(() => {
+    if (document.hidden || journalBusy() || tradeWriteBusy) { terminalReloadPending = true; return; }
+    terminalReloadPending = false;
+    loadTrades(true);
+  }, 700);
+}
+let terminalChannel = null;
+try { if (typeof BroadcastChannel !== 'undefined') { terminalChannel = new BroadcastChannel(TERMINAL_CHANNEL); terminalChannel.onmessage = e => { if (e.data && e.data.type === 'trades-updated') reloadFromTerminal(); }; } } catch (_) { terminalChannel = null; }
+window.addEventListener('storage', e => { if (e.key === 'tk_journal_sync_stamp') reloadFromTerminal(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (terminalReloadPending || (tradesLoaded && trades.some(isTerminalTrade) && Date.now() - lastTradesLoad > 120000)) reloadFromTerminal();
+});
+setInterval(() => { if (terminalReloadPending) reloadFromTerminal(); }, 5000);
+function isTerminalTrade(tr) { return tr && (tr.source === 'tk-terminal' || /^tkp-/.test(String(tr.id))); }
+function terminalBadge(tr) { return isTerminalTrade(tr) ? ' <span class="badge terminal-link" title="Сделка из Pro Terminal — обновляется сама">🔗 терминал</span>' : ''; }
 
 /* ===== Live Price Updates ===== */
 
@@ -258,7 +288,7 @@ function renderTrades(t) {
     const ssHtml = (tr.screenshots || []).map(src => `<img src="${src}" data-ss="${src}" alt="sc">`).join('');
     row.innerHTML = `
       <td>${tr.date || '—'}</td>
-      <td class="name">${escapeHtml(tr.ticker || '—')}</td>
+      <td class="name">${escapeHtml(tr.ticker || '—')}${terminalBadge(tr)}</td>
       <td><span class="badge ${tr.side === 'Long' ? 'long' : 'short'}">${tr.side}</span></td>
       <td>${tr.entry || '—'}</td>
       <td class="live-price" data-ticker-id="${tr.id}">${tr.currentPrice ? liveCellHtml(tr) : `<span style="color:var(--txt3);font-size:10px;">${t.live_loading}</span>`}</td>
@@ -281,7 +311,7 @@ function renderTrades(t) {
     const ssHtml = (tr.screenshots || []).map(src => `<img src="${src}" data-ss="${src}" alt="sc">`).join('');
     row.innerHTML = `
       <td>${tr.date || '—'}</td>
-      <td class="name">${escapeHtml(tr.ticker || '—')}</td>
+      <td class="name">${escapeHtml(tr.ticker || '—')}${terminalBadge(tr)}</td>
       <td><span class="badge ${tr.side === 'Long' ? 'long' : 'short'}">${tr.side}</span></td>
       <td>${fmtMoney(parseFloat(tr.deposit) || 0)}</td>
       <td>${tr.entry || '—'}</td>
@@ -562,6 +592,8 @@ document.getElementById('confirmCloseBtn').addEventListener('click', async () =>
     if (!await saveTrades([updated])) return;
     Object.assign(tr, updated);
     renderAll();
+    // the terminal closes its paper position at market and sends back the real exit and PnL
+    if (isTerminalTrade(tr) && terminalChannel) terminalChannel.postMessage({ type: 'journal-closed', id: tr.id });
   }
   document.getElementById('closeTradeModal').classList.remove('show');
   closingTradeId = null;
