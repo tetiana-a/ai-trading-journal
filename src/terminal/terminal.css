@@ -572,3 +572,25 @@ h4{margin:10px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.07e
 @media (max-width:600px){.tk-guide dl{grid-template-columns:1fr}.tk-guide dd{margin-bottom:4px}}
 .tk-hp{flex:0 0 auto}
 body.dock-closed #tkDockHelp{display:none!important}
+
+/* ---------- tester grades & verdict ---------- */
+.tk-tester-out{grid-template-rows:auto auto 150px minmax(180px,auto);overflow:auto}
+.tk-stats div{cursor:help}
+.tk-stats span i{font-style:normal;font-size:10px}
+.tk-stats div.g-good{border-color:color-mix(in srgb,var(--tk-up) 45%,var(--tk-line))}
+.tk-stats div.g-warn{border-color:color-mix(in srgb,#e6c36a 55%,var(--tk-line))}
+.tk-stats div.g-bad{border-color:color-mix(in srgb,var(--tk-down) 55%,var(--tk-line))}
+.tk-bt-verdict{min-width:0}
+.tk-bt-v{display:flex;flex-direction:column;gap:2px;padding:8px 11px;border-radius:9px;border:1px solid var(--tk-line);border-left-width:5px;background:var(--tk-panel);margin-bottom:6px}
+.tk-bt-v b{font-size:14px}.tk-bt-v.go{border-left-color:var(--tk-up)}.tk-bt-v.tune{border-left-color:#e6c36a}.tk-bt-v.no{border-left-color:var(--tk-down)}
+.tk-bt-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:6px}
+.tk-bt-cols section{border:1px solid var(--tk-line);border-radius:9px;padding:7px 10px;background:var(--tk-panel);min-width:0}
+.tk-bt-cols h5{margin:0 0 5px;font-size:12px;color:var(--tk-accent)}
+.tk-bt-cols ul{margin:0;padding-left:16px;font-size:12px;line-height:1.45}
+.tk-bt-cols li{margin:2px 0}
+.tk-bt-cols pre{margin:4px 0 0;padding:5px 7px;background:var(--tk-bg);border:1px solid var(--tk-line);border-radius:6px;font-size:11px;white-space:pre-wrap}
+.tk-bt-ck{list-style:none;padding-left:0!important}
+.tk-bt-ck li.no{color:var(--tk-muted)}
+.tk-bt-guide{margin-top:6px;border:1px solid var(--tk-line);border-radius:9px;padding:6px 10px;background:var(--tk-panel);font-size:12px;line-height:1.45}
+.tk-bt-guide summary{cursor:pointer;color:var(--tk-accent);font-weight:600}
+.tk-bt-guide ol{margin:6px 0 2px;padding-left:18px}
