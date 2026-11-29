@@ -1,0 +1,11 @@
+/* Official trade-window light above the New trade form */
+.news-guard{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:11px 14px;border:1px solid var(--line2);border-left:4px solid var(--pos);border-radius:var(--radius-md,14px);background:var(--card-bg,var(--bg2));color:var(--txt);font-size:13px;line-height:1.45}
+.news-guard[data-state="yellow"]{border-left-color:var(--gold,#d9b24f)}
+.news-guard[data-state="red"]{border-left-color:var(--neg)}
+.news-guard .ng-lamp{font-size:22px;line-height:1}
+.news-guard .ng-body{flex:1;min-width:0}
+.news-guard .ng-sym{font-family:'JetBrains Mono',monospace;color:var(--txt2)}
+.news-guard small{color:var(--txt2)}
+.news-guard .ng-link{white-space:nowrap;color:var(--accent);text-decoration:none;font-size:12px}
+.news-guard .ng-link:hover{text-decoration:underline}
+@media (max-width:640px){.news-guard{flex-wrap:wrap}.news-guard .ng-link{width:100%;padding-left:34px}}
