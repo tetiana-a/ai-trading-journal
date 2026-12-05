@@ -131,7 +131,11 @@ async function fetchAssetQuote(ticker) {
   if (known) return { price: known, source: 'binance', approximate: gold };
   const data = await fetchJson(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`);
   const price = Number(data?.price);
-  return price > 0 ? { price, source: 'binance', approximate: gold } : null;
+  if (price > 0) return { price, source: 'binance', approximate: gold };
+  // US stocks (TSLA, NVDA, SPY…) exist only as Binance USDⓈ-M TradFi perpetuals
+  const fut = await fetchJson(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${encodeURIComponent(symbol)}`);
+  const futPrice = Number(fut?.price);
+  return futPrice > 0 ? { price: futPrice, source: 'binance_futures', symbol, approximate: false } : null;
 }
 
 /** A price with as many decimals as the instrument is quoted in. */

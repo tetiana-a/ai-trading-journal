@@ -247,21 +247,25 @@
     openSymbolSearch(pane) {
       pane = pane || this.active; if (!pane) return;
       this.setActive(pane);
-      const box = this.modal(this.t('symbol'), '<div class="tk-seg" data-mk><button type="button" data-m="spot" class="on">' + this.t('market_spot') + '</button><button type="button" data-m="futures">' + this.t('market_futures') + '</button></div>' +
+      const box = this.modal(this.t('symbol'), '<div class="tk-seg" data-mk><button type="button" data-m="spot" class="on">' + this.t('market_spot') + '</button><button type="button" data-m="futures">' + this.t('market_futures') + '</button>' + (window.TKStocks ? '<button type="button" data-m="stocks">🇺🇸 ' + this.t('tab_stocks') + '</button>' : '') + '</div>' +
         '<input name="q" autocomplete="off" placeholder="BTCUSDT · ETHUSDT.P · BTCUSDT/ETHUSDT" value="' + esc(pane.state.symbol) + '"><p class="tk-hint">' + esc(this.t('formula_hint')) + '</p><div class="tk-symlist"></div>', []);
       const input = box.querySelector('[name=q]'), list = box.querySelector('.tk-symlist');
-      let market = /\.P\b/i.test(pane.state.symbol) ? 'futures' : 'spot';
-      F.startHub(market);
+      const stocks = this.panels && this.panels.stocks, ST = window.TKStocks;
+      let market = stocks && ST.isStockKey(pane.state.symbol, stocks.symbols) ? 'stocks' : /\.P\b/i.test(pane.state.symbol) ? 'futures' : 'spot';
+      const hubOf = m => (m === 'stocks' ? 'futures' : m);
+      F.startHub(hubOf(market));
       const draw = () => {
         box.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === market));
         const q = input.value.trim().toUpperCase().replace(/\.P$/, '');
-        const rows = [...F.hub[market].values()].filter(r => !q || K.isFormula(q) || r.symbol.includes(q)).sort((a, b) => (b.symbol === q) - (a.symbol === q) || b.quoteVolume - a.quoteVolume).slice(0, 80);
+        const only = market === 'stocks' ? new Set(stocks ? stocks.symbols : []) : null;
+        const name = r => (only && ST.NAMES[ST.baseOf(r.symbol)] || '').toUpperCase();
+        const rows = [...F.hub[hubOf(market)].values()].filter(r => (!only || only.has(r.symbol)) && (!q || K.isFormula(q) || r.symbol.includes(q) || (only && name(r).includes(q)))).sort((a, b) => (b.symbol === q) - (a.symbol === q) || b.quoteVolume - a.quoteVolume).slice(0, 80);
         list.innerHTML = (K.isFormula(q) ? '<button type="button" data-s="' + esc(input.value.trim()) + '"><b>ƒ ' + esc(input.value.trim()) + '</b><span>spread</span></button>' : '') +
-          rows.map(r => '<button type="button" data-s="' + esc(market === 'futures' ? r.symbol + '.P' : r.symbol) + '"><b>' + esc(r.symbol) + (market === 'futures' ? '<small>.P</small>' : '') + '</b><span>' + K.fmtPrice(r.last) + '</span><i class="' + (r.changePct >= 0 ? 'up' : 'down') + '">' + K.fmtPct(r.changePct) + '</i><em>' + K.fmtCompact(r.quoteVolume) + '</em></button>').join('');
+          rows.map(r => '<button type="button" data-s="' + esc(market !== 'spot' ? r.symbol + '.P' : r.symbol) + '"><b>' + esc(r.symbol) + (market !== 'spot' ? '<small>.P</small>' : '') + (only && ST.NAMES[ST.baseOf(r.symbol)] ? ' <small class="muted">' + esc(ST.NAMES[ST.baseOf(r.symbol)]) + '</small>' : '') + '</b><span>' + K.fmtPrice(r.last) + '</span><i class="' + (r.changePct >= 0 ? 'up' : 'down') + '">' + K.fmtPct(r.changePct) + '</i><em>' + K.fmtCompact(r.quoteVolume) + '</em></button>').join('');
       };
-      box.querySelector('[data-mk]').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; market = b.dataset.m; F.startHub(market); draw(); setTimeout(draw, 1500); });
+      box.querySelector('[data-mk]').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; market = b.dataset.m; F.startHub(hubOf(market)); if (market === 'stocks' && stocks && !stocks.symbols.length) stocks.refresh().then(draw); draw(); setTimeout(draw, 1500); });
       input.addEventListener('input', draw);
-      input.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = input.value.trim(); if (v) { this.closeModal(); this.setSymbol(market === 'futures' && !/\.P\b/i.test(v) && !K.isFormula(v) ? v + '.P' : v, pane); } } });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = input.value.trim(); if (v) { this.closeModal(); this.setSymbol(market !== 'spot' && !/\.P\b/i.test(v) && !K.isFormula(v) ? (market === 'stocks' && !/USDT$/i.test(v) ? v + 'USDT' : v) + '.P' : v, pane); } } });
       list.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { this.closeModal(); this.setSymbol(b.dataset.s, pane); } });
       draw(); setTimeout(draw, 1200);
       input.select(); input.focus();

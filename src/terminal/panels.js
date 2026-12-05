@@ -23,6 +23,11 @@
         this.wl.lists.push({ id: 'metals', name: app.lang === 'en' ? 'Gold & metals' : 'Золото и металлы', items: window.TKMetals.WATCHLIST.map(k => ({ key: k, flag: 0 })) });
         LS.set('tkt_watchlists', this.wl); LS.set('tkt_wl_metals_added', true);
       }
+      // US stocks list for everyone, once
+      if (window.TKStocks && !this.wl.lists.some(l => l.id === 'us-stocks') && !LS.get('tkt_wl_stocks_added', false)) {
+        this.wl.lists.push({ id: 'us-stocks', name: app.lang === 'en' ? 'US stocks' : 'Акции США', items: window.TKStocks.WATCHLIST.map(k => ({ key: k, flag: 0 })) });
+        LS.set('tkt_watchlists', this.wl); LS.set('tkt_wl_stocks_added', true);
+      }
       this.metals = window.TKMetals ? new window.TKMetals.MetalsPanel(this) : null;
       this.stocks = window.TKStocks ? new window.TKStocks.StocksPanel(this) : null;
       if (this.stocks) setInterval(() => { if (this.app.ui.dock === 'stocks' && this.app.ui.dockOpen && !document.hidden) this.stocks.tick(); }, 3000);
@@ -60,7 +65,7 @@
       if (side === 'dom') this.startDom();
       else this.stopDom();
       if (dock === 'calendar' || dock === 'news') this.loadWidget(dock);
-      if (dock === 'screener') this.drawScreener();
+      if (dock === 'screener') { F.startHub(this.scMkt()); this.drawScreener(); }
       if (dock === 'forecast') this.loadForecast();
       if (dock === 'metals' && this.metals) this.metals.load();
       if (dock === 'stocks' && this.stocks) this.stocks.load();
@@ -77,7 +82,7 @@
       this.wlDirty = true; this.pfDirty = true;
       this.paperTick(market);
       if (rows) this.evalPriceAlerts(market, rows);
-      if (this.app.ui.dock === 'screener' && this.sc.market === market) {
+      if (this.app.ui.dock === 'screener' && this.scMkt() === market) {
         const now = Date.now();
         if (!this.scLast || now - this.scLast >= (this.sc.refresh || 10) * 1000) { this.scLast = now; this.drawScreener(); }
       }
@@ -867,7 +872,7 @@
     /* ================= SCREENER ================= */
     renderScreener() {
       const root = $('[data-dock-panel="screener"]'), t = this.t, s = this.sc;
-      root.innerHTML = '<div class="tk-scbar"><select data-sc="market"><option value="spot"' + (s.market === 'spot' ? ' selected' : '') + '>' + t('market_spot') + '</option><option value="futures"' + (s.market === 'futures' ? ' selected' : '') + '>' + t('market_futures') + '</option></select>' +
+      root.innerHTML = '<div class="tk-scbar"><select data-sc="market"><option value="spot"' + (s.market === 'spot' ? ' selected' : '') + '>' + t('market_spot') + '</option><option value="futures"' + (s.market === 'futures' ? ' selected' : '') + '>' + t('market_futures') + '</option>' + (this.stocks ? '<option value="stocks"' + (s.market === 'stocks' ? ' selected' : '') + '>🇺🇸 ' + t('tab_stocks') + '</option>' : '') + '</select>' +
         '<select data-sc="quote">' + ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'ALL'].map(q => '<option' + (q === s.quote ? ' selected' : '') + '>' + q + '</option>').join('') + '</select>' +
         '<label>' + t('sc_minvol') + '<input type="number" data-sc="minVol" value="' + s.minVol + '"></label><label>' + t('sc_chg') + '<input type="number" step="any" data-sc="chgMin" value="' + s.chgMin + '" class="sm"><input type="number" step="any" data-sc="chgMax" value="' + s.chgMax + '" class="sm"></label>' +
         '<input data-sc="q" placeholder="' + esc(t('search')) + '" value="' + esc(s.q) + '" class="sm2">' +
@@ -877,7 +882,7 @@
       root.oninput = root.onchange = e => {
         const k = e.target.dataset.sc; if (!k) return;
         s[k] = e.target.type === 'number' ? (e.target.value === '' ? '' : +e.target.value) : e.target.value;
-        if (k === 'market') { F.startHub(s.market); this.tech.clear(); }
+        if (k === 'market') { F.startHub(this.scMkt()); this.tech.clear(); if (s.market === 'stocks' && this.stocks && !this.stocks.symbols.length) this.stocks.refresh().then(() => this.drawScreener()); }
         LS.set('tkt_screener', s); this.drawScreener();
       };
       root.querySelector('[data-sc-calc]').onclick = () => this.calcTech();
@@ -885,14 +890,17 @@
       root.querySelector('thead').onclick = e => { const th = e.target.closest('[data-sort]'); if (!th) return; s.dir = s.sort === th.dataset.sort ? -s.dir : -1; s.sort = th.dataset.sort; LS.set('tkt_screener', s); this.drawScreener(); };
       root.querySelector('tbody').onclick = e => {
         const tr = e.target.closest('[data-s]'); if (!tr) return;
-        const key = s.market === 'futures' ? tr.dataset.s + '.P' : tr.dataset.s;
+        const key = this.scMkt() === 'futures' ? tr.dataset.s + '.P' : tr.dataset.s;
         if (e.target.closest('[data-wl]')) { if (!this.list.items.some(i => i.key === key)) { this.list.items.push({ key, flag: 0 }); this.saveWl(); this.renderWatchlist(); this.app.toast('+ ' + key); } return; }
         this.app.setSymbol(key);
       };
     }
+    /** Screener market for the data feed: US stocks are Binance futures (TradFi perpetuals). */
+    scMkt() { return this.sc.market === 'stocks' ? 'futures' : this.sc.market; }
     screenRows() {
       const s = this.sc, q = String(s.q || '').toUpperCase();
-      let rows = [...F.hub[s.market].values()].filter(r => r.last > 0);
+      let rows = [...F.hub[this.scMkt()].values()].filter(r => r.last > 0);
+      if (s.market === 'stocks') { const set = new Set(this.stocks ? this.stocks.symbols : []); rows = rows.filter(r => set.has(r.symbol)); }
       if (s.quote !== 'ALL') rows = rows.filter(r => r.symbol.endsWith(s.quote));
       if (s.minVol !== '') rows = rows.filter(r => r.quoteVolume >= +s.minVol);
       if (s.chgMin !== '') rows = rows.filter(r => r.changePct >= +s.chgMin);
@@ -927,7 +935,7 @@
       try {
         await Promise.all(rows.map(async r => {
           try {
-            const bars = await F.klines(s.market, r.symbol, s.tf === '1D' ? '1d' : s.tf, { limit: 260 });
+            const bars = await F.klines(this.scMkt(), r.symbol, s.tf === '1D' ? '1d' : s.tf, { limit: 260 });
             const c = bars.map(b => b.close), h = bars.map(b => b.high), l = bars.map(b => b.low), n = c.length - 1;
             const rsi = I.rsi(c, 14)[n], e20 = I.ema(c, 20)[n], e50 = I.ema(c, 50)[n], e200 = I.ema(c, 200)[n], atr = I.atr(h, l, c, 14)[n];
             this.tech.set(r.symbol, { rsi, ema20: (c[n] / e20 - 1) * 100, trend: Number.isFinite(e200) ? (e50 > e200 ? 'bull' : 'bear') : '', atr: atr / c[n] * 100, chg7: n >= 7 ? (c[n] / c[n - 7] - 1) * 100 : NaN });
