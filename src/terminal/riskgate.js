@@ -48,6 +48,7 @@
     if (o.news === 'red') add('block', 'rg_news_red');
     else if (o.news === 'yellow') add('warn', 'rg_news_yellow');
     if (lev > 10) add('warn', 'rg_lev_high', { lev });
+    if (o.usClosed) add('warn', 'rg_us_closed');
     return { pass: !items.some(x => x.level === 'block'), items };
   }
 

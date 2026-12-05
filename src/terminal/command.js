@@ -18,6 +18,7 @@
     { id: 'fcst', codes: ['FCST', 'ANR', 'AI', 'DES'] },
     { id: 'eqs', codes: ['EQS', 'SCR', 'MOST'] },
     { id: 'metals', codes: ['CMDTY', 'MTL', 'METALS', 'GOLD'] },
+    { id: 'stocks', codes: ['STK', 'STOCKS', 'USEQ', 'WEI'] },
     { id: 'bt', codes: ['BT', 'BTST', 'TEST'] },
     { id: 'alrt', codes: ['ALRT', 'ALERT'] },
     { id: 'trade', codes: ['TRADE', 'JRNL', 'TRD'] },
@@ -25,7 +26,7 @@
     { id: 'help', codes: ['HELP', 'H', '?'] }
   ];
   const CODE = new Map(FUNCS.flatMap(f => f.codes.map(c => [c, f.id])));
-  const YELLOW = /^(CURNCY|COMDTY|INDEX|EQUITY|CRYPTO|<GO>|GO)$/;
+  const YELLOW = /^(CURNCY|COMDTY|INDEX|EQUITY|CRYPTO|US|<GO>|GO)$/;
   const ALIAS = { XBT: 'BTC', GOLD: 'XAU', SILVER: 'XAG' };
   const METAL = /^(XAU|XAG|XPT|XPD|COPPER)$/;
 
@@ -40,6 +41,8 @@
     const base = ALIAS[base0] || base0;
     if (!/^[A-Z0-9]{2,12}$/.test(base)) return null;
     if (METAL.test(base)) perp = true; // Binance metals are perpetual futures
+    const st = typeof self !== 'undefined' ? self.TKStocks : null;
+    if (st && st.NAMES[base] && quote === 'USDT') perp = true; // US stocks exist only as Binance TradFi perpetuals
     return base + quote + (perp ? '.P' : '');
   }
   /** "BTC OMON" → { symbol, fn, code }; unknown function → { error }. */
@@ -148,6 +151,7 @@
         case 'fcst': this.dock('forecast'); break;
         case 'eqs': this.dock('screener'); break;
         case 'metals': this.dock('metals'); break;
+        case 'stocks': this.dock('stocks'); break;
         case 'bt': this.dock('tester'); break;
         case 'alrt': if (P) setTimeout(() => P.alertDialog(), p.symbol ? 300 : 0); break;
         case 'trade': window.open('index.html#add', '_blank', 'noopener'); break;

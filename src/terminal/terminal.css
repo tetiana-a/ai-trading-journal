@@ -612,3 +612,11 @@ body.dock-closed #tkDockHelp{display:none!important}
 .tk-mc-grid div{padding:6px 8px;border:1px solid var(--tk-line,#2a2f3a);border-radius:6px;display:flex;flex-direction:column;gap:2px}
 .tk-mc-grid span{font-size:11px;opacity:.75}.tk-mc-grid .up b{color:var(--tk-up)}.tk-mc-grid .down b{color:var(--tk-down)}
 .tk-mc-v{font-weight:600;margin:4px 0}.tk-mc-v.go{color:var(--tk-up)}.tk-mc-v.no{color:var(--tk-down)}.tk-mc-v.tune{color:#e3c46f}
+/* US stocks (TKStocks) */
+.tk-us{padding:8px;display:flex;flex-direction:column;gap:8px;height:100%;overflow:auto}
+.tk-us-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.tk-us-head h4{margin:0}
+.tk-us-sess{display:flex;flex-direction:column;padding:4px 10px;border-radius:6px;border:1px solid var(--tk-line,#2a2f3a);font-size:12px}
+.tk-us-sess span{opacity:.75;font-size:11px}.tk-us-sess.open{border-color:var(--tk-up)}.tk-us-sess.pre,.tk-us-sess.post{border-color:#e3c46f}
+.tk-us-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tk-us-bar input{min-width:140px}
+.tk-us-t tbody tr{cursor:pointer}.tk-us-t tbody tr:hover{background:rgba(255,255,255,.04)}
+.tk-us-help ol{margin:4px 0;padding-left:18px;font-size:12px;line-height:1.45}

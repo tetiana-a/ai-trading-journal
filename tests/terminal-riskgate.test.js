@@ -35,6 +35,7 @@ describe('TKRisk.check', () => {
     expect(r.pass).toBe(true);
     expect(r.items.map(x => x.code)).toEqual(expect.arrayContaining(['rg_rr_low', 'rg_news_yellow', 'rg_lev_high']));
     expect(codes({ tp: 0 })).toContain('warn:rg_no_tp');
+    expect(codes({ usClosed: true })).toContain('warn:rg_us_closed');
   });
 });
 

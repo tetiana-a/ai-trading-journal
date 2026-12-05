@@ -24,6 +24,8 @@
         LS.set('tkt_watchlists', this.wl); LS.set('tkt_wl_metals_added', true);
       }
       this.metals = window.TKMetals ? new window.TKMetals.MetalsPanel(this) : null;
+      this.stocks = window.TKStocks ? new window.TKStocks.StocksPanel(this) : null;
+      if (this.stocks) setInterval(() => { if (this.app.ui.dock === 'stocks' && this.app.ui.dockOpen && !document.hidden) this.stocks.tick(); }, 3000);
       this.official = window.TKNews ? new window.TKNews.OfficialPanel(this) : null;
       this.options = window.TKOptions ? new window.TKOptions.OptionsPanel(this) : null;
       this.rates = window.TKRates ? new window.TKRates.RatesPanel(this) : null;
@@ -61,6 +63,7 @@
       if (dock === 'screener') this.drawScreener();
       if (dock === 'forecast') this.loadForecast();
       if (dock === 'metals' && this.metals) this.metals.load();
+      if (dock === 'stocks' && this.stocks) this.stocks.load();
       if (dock === 'official' && this.official) this.official.load();
       if (dock === 'options' && this.options) this.options.load();
       if (dock === 'rates' && this.rates) this.rates.load();
@@ -477,7 +480,7 @@
       const dayPnl = this.paper.history.filter(h => new Date(h.closedAt * 1000).toDateString() === day).reduce((s, h) => s + h.pnl, 0);
       const news = N && off && off.data ? N.tradeWindow(off.data.schedule, off.data.items, K.parseSymbol(key).symbol, Date.now()).state : 'green';
       return { side: tk.side, entry, sl: num(tk.sl), tp: num(tk.tp), usdt: num(tk.usdt), lev: Math.max(1, Math.min(125, Math.round(num(tk.lev) || 1))), equity: this.equity(), dayPnl,
-        openCount: Object.keys(this.paper.positions).length, sameKeyOpen: !!this.paper.positions[key], news, limits: { riskPct: st.riskPct || 1, dayLossPct: st.dayLossPct || 3, maxPositions: st.maxPositions || 3 } };
+        openCount: Object.keys(this.paper.positions).length, sameKeyOpen: !!this.paper.positions[key], news, usClosed: !!(this.stocks && this.stocks.closedFor(key)), limits: { riskPct: st.riskPct || 1, dayLossPct: st.dayLossPct || 3, maxPositions: st.maxPositions || 3 } };
     }
     gateFill(txt, p) { return txt.replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? esc(String(p[k])) : m)); }
     drawGate() {
