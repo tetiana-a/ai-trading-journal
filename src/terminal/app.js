@@ -29,7 +29,7 @@
     constructor() {
       const jl = LS.get('tk_lang', null) || (() => { try { return localStorage.getItem('tk_lang'); } catch (_) { return null; } })();
       this.lang = LS.get('tkt_lang', null) || ({ ru: 'ru', uk: 'ru', en: 'en', cs: 'en' }[jl] || 'ru');
-      this.settings = Object.assign({ webhookFmt: 'text', sound: true, browser: false, bars: 3000, replayCapital: 10000, replayRiskPct: 1, replaySlPct: 1, paperBalance: 10000, paperFee: 0.04, journalSync: true }, LS.get('tkt_settings', {}));
+      this.settings = Object.assign({ webhookFmt: 'text', sound: true, browser: false, bars: 3000, replayCapital: 10000, replayRiskPct: 1, replaySlPct: 1, paperBalance: 10000, paperFee: 0.04, journalSync: true, riskGate: true, riskPct: 1, dayLossPct: 3, maxPositions: 3 }, LS.get('tkt_settings', {}));
       this.drawingsStore = LS.get('tkt_drawings', {});
       this.tool = 'cursor'; this.magnet = false; this.drawColor = DRAW_COLORS[0]; this.rr = 2;
       this.panes = []; this.active = null; this.maximized = null;
@@ -469,9 +469,11 @@
         '<label>' + this.t('st_bars') + '<select name="bars">' + [1000, 3000, 5000, 10000, 20000, 40000].map(n => '<option' + (n === +s.bars ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
         '<label>' + this.t('st_replay') + '<span class="tk-row"><input name="replayCapital" type="number" value="' + s.replayCapital + '"><input name="replayRiskPct" type="number" step="any" value="' + s.replayRiskPct + '"><input name="replaySlPct" type="number" step="any" value="' + s.replaySlPct + '"></span></label>' +
         '<label>' + this.t('st_paper') + '<span class="tk-row"><input name="paperBalance" type="number" value="' + s.paperBalance + '"><input name="paperFee" type="number" step="any" value="' + s.paperFee + '"></span></label>' +
+        '<label>' + this.t('st_risk') + '<span class="tk-row"><input name="riskPct" type="number" step="0.1" min="0.1" value="' + s.riskPct + '"><input name="dayLossPct" type="number" step="0.5" min="0.5" value="' + s.dayLossPct + '"><input name="maxPositions" type="number" min="1" value="' + s.maxPositions + '"></span></label>' +
+        '<label class="tk-chk"><input type="checkbox" name="riskGate"' + (s.riskGate !== false ? ' checked' : '') + '> ' + this.t('st_riskgate') + '</label>' +
         '<label class="tk-chk"><input type="checkbox" name="journalSync"' + (s.journalSync !== false ? ' checked' : '') + '> ' + this.t('st_jsync') + '</label>' +
         '<h4>' + this.t('st_data') + '</h4><div class="tk-row"><button type="button" data-exp>' + this.t('st_export_all') + '</button><button type="button" data-imp>' + this.t('st_import_all') + '</button><button type="button" data-reset class="danger">' + this.t('st_reset') + '</button></div><p class="tk-hint">' + this.t('data_note') + '</p>';
-      const read = f => ({ webhookUrl: f.webhookUrl.value.trim(), webhookFmt: f.webhookFmt.value, tgToken: f.tgToken.value.trim(), tgChat: f.tgChat.value.trim(), sound: f.sound.checked, browser: f.browser.checked, bars: +f.bars.value, replayCapital: +f.replayCapital.value || 10000, replayRiskPct: +f.replayRiskPct.value || 1, replaySlPct: +f.replaySlPct.value || 1, paperBalance: +f.paperBalance.value || 10000, paperFee: Math.max(0, +f.paperFee.value), journalSync: f.journalSync.checked });
+      const read = f => ({ webhookUrl: f.webhookUrl.value.trim(), webhookFmt: f.webhookFmt.value, tgToken: f.tgToken.value.trim(), tgChat: f.tgChat.value.trim(), sound: f.sound.checked, browser: f.browser.checked, bars: +f.bars.value, replayCapital: +f.replayCapital.value || 10000, replayRiskPct: +f.replayRiskPct.value || 1, replaySlPct: +f.replaySlPct.value || 1, paperBalance: +f.paperBalance.value || 10000, paperFee: Math.max(0, +f.paperFee.value), journalSync: f.journalSync.checked, riskGate: f.riskGate.checked, riskPct: Math.max(0.1, +f.riskPct.value || 1), dayLossPct: Math.max(0.5, +f.dayLossPct.value || 3), maxPositions: Math.max(1, Math.round(+f.maxPositions.value || 3)) });
       const box = this.modal(this.t('settings'), body, [[this.t('save'), f => {
         Object.assign(this.settings, read(f));
         if (this.settings.webhookUrl && !/^https:\/\//i.test(this.settings.webhookUrl)) this.settings.webhookUrl = '';
