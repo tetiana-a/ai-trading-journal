@@ -599,3 +599,16 @@ body.dock-closed #tkDockHelp{display:none!important}
 .tk-bt-guide{margin-top:6px;border:1px solid var(--tk-line);border-radius:9px;padding:6px 10px;background:var(--tk-panel);font-size:12px;line-height:1.45}
 .tk-bt-guide summary{cursor:pointer;color:var(--tk-accent);font-weight:600}
 .tk-bt-guide ol{margin:6px 0 2px;padding-left:18px}
+/* risk gate + time machine (TKRisk) */
+.tk-sizerow{align-items:flex-end}.tk-sizerow button{white-space:nowrap}
+.tk-gate{margin:6px 0;padding:6px 8px;border-radius:6px;border:1px solid var(--tk-line,#2a2f3a);font-size:11px;line-height:1.35}
+.tk-gate:empty{display:none}
+.tk-gate.pass{border-color:var(--tk-up);background:rgba(38,166,154,.08)}
+.tk-gate.block{border-color:var(--tk-down);background:rgba(239,83,80,.08)}
+.tk-gate ul{margin:4px 0 0;padding:0;list-style:none}.tk-gate li{margin:2px 0}
+.tk-gate li.block{color:var(--tk-down)}.tk-gate li.warn{color:#e3c46f}
+.tk-mc{margin-top:10px}.tk-mc h5{margin:0 0 4px}
+.tk-mc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin:6px 0}
+.tk-mc-grid div{padding:6px 8px;border:1px solid var(--tk-line,#2a2f3a);border-radius:6px;display:flex;flex-direction:column;gap:2px}
+.tk-mc-grid span{font-size:11px;opacity:.75}.tk-mc-grid .up b{color:var(--tk-up)}.tk-mc-grid .down b{color:var(--tk-down)}
+.tk-mc-v{font-weight:600;margin:4px 0}.tk-mc-v.go{color:var(--tk-up)}.tk-mc-v.no{color:var(--tk-down)}.tk-mc-v.tune{color:#e3c46f}

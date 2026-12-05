@@ -35,7 +35,7 @@
       this.initJournalSync();
       this.pf = LS.get('tkt_portfolios', null) || { active: 'p1', list: [{ id: 'p1', name: 'Main', tx: [] }] };
       this.feeds = new Map(); this.alertMem = new Map(); this.wlCooldown = new Map(); this.samples = new Map();
-      this.ticket = { side: 'buy', type: 'market', usdt: 100, lev: 1, price: '', sl: '', tp: '' };
+      this.ticket = { side: 'buy', type: 'market', usdt: 100, lev: 1, price: '', sl: '', tp: '', risk: this.app.settings.riskPct || 1 };
       this.sc = Object.assign({ market: 'spot', quote: 'USDT', minVol: 1000000, chgMin: '', chgMax: '', q: '', refresh: 10, tf: '1h', top: 50, sort: 'quoteVolume', dir: -1 }, LS.get('tkt_screener', {}));
       this.tech = new Map();
       this.bt = Object.assign({ preset: 'ma_cross', code: A.STRATEGIES.ma_cross.code, direction: 'both', capital: 10000, sizePct: 100, commission: 0.04, slippage: 0.01, sl: 0, tp: 0, intrabar: 'pessimistic', deep: 5000, show: true }, LS.get('tkt_tester', {}));
@@ -421,6 +421,7 @@
         '<div class="tk-seg">' + [['market', 'market_order'], ['limit', 'limit_order']].map(([v, l]) => '<button type="button" data-tk-type="' + v + '" class="' + (this.ticket.type === v ? 'on' : '') + '">' + t(l) + '</button>').join('') + '</div>' +
         '<div class="tk-row"><label>' + t('qty_usdt') + '<input type="number" step="any" min="1" data-tk="usdt" value="' + this.ticket.usdt + '"></label><label>' + t('leverage') + '<input type="number" min="1" max="125" data-tk="lev" value="' + this.ticket.lev + '"></label></div>' +
         '<div class="tk-row"><label>' + t('price') + '<input type="number" step="any" data-tk="price" value="' + esc(this.ticket.price) + '"' + (this.ticket.type === 'market' ? ' disabled' : '') + '></label><label>' + t('sl') + '<input type="number" step="any" data-tk="sl" value="' + esc(this.ticket.sl) + '"></label><label>' + t('tp') + '<input type="number" step="any" data-tk="tp" value="' + esc(this.ticket.tp) + '"></label></div>' +
+        '<div class="tk-row tk-sizerow"><label>' + t('rg_risk_pct') + '<input type="number" step="0.1" min="0.1" data-tk="risk" value="' + esc(this.ticket.risk) + '"></label><button type="button" data-size title="' + esc(t('rg_size_tip')) + '">📏 ' + t('rg_size') + '</button></div><div class="tk-gate" data-gate></div>' +
         '<button type="button" class="primary ' + this.ticket.side + '" data-place>' + t('place') + '</button><p class="tk-hint">' + t('paper_note') + '</p></div><div data-paper></div>';
       root.onclick = e => {
         const b = e.target.closest('button,[data-px]'); if (!b) return;
@@ -428,13 +429,15 @@
         else if (b.dataset.tkType) { this.ticket.type = b.dataset.tkType; this.renderDom(); this.startDom(true); }
         else if (b.dataset.px) { this.ticket.type = 'limit'; this.ticket.price = b.dataset.px; this.renderDom(); this.startDom(true); }
         else if (b.hasAttribute('data-place')) this.placeOrder();
+        else if (b.hasAttribute('data-size')) this.sizeByRisk();
         else if (b.dataset.closePos) this.closePosition(b.dataset.closePos, NaN, 'manual');
         else if (b.dataset.cancel) { this.paper.orders = this.paper.orders.filter(o => o.id !== b.dataset.cancel); this.savePaper(); this.drawPaper(); }
         else if (b.hasAttribute('data-reset-paper')) { if (confirm(t('reset_paper') + '?')) { Object.keys(this.paper.positions).forEach(k => this.closePosition(k, NaN, 'reset')); this.paper = this.freshPaper(); this.savePaper(); this.drawPaper(); this.renderTrades(); } }
         else if (b.hasAttribute('data-jsync')) this.jsyncClick();
       };
-      root.oninput = e => { const k = e.target.dataset.tk; if (k) this.ticket[k] = e.target.value; };
+      root.oninput = e => { const k = e.target.dataset.tk; if (k) { this.ticket[k] = e.target.value; this.drawGate(); } };
       this.drawPaper();
+      this.drawGate();
     }
     startDom(force) {
       const key = this.domKey();
@@ -466,10 +469,48 @@
       el.innerHTML = tape.map(tr => '<div class="tp ' + (tr.m ? 'down' : 'up') + '"><span>' + new Date(tr.t).toLocaleTimeString(undefined, { hour12: false }) + '</span><span>' + K.fmtPrice(tr.p) + '</span><span>' + K.fmtCompact(tr.q) + '</span></div>').join('');
     }
     lastPrice(key) { return F.price(key); }
+    /* ---------- risk gate (PASS / BLOCK) and size by risk — TKRisk ---------- */
+    gateInput() {
+      const tk = this.ticket, key = this.domKey(), st = this.app.settings, N = window.TKNews, off = this.official;
+      const entry = tk.type === 'market' ? this.lastPrice(key) : num(tk.price);
+      const day = new Date().toDateString();
+      const dayPnl = this.paper.history.filter(h => new Date(h.closedAt * 1000).toDateString() === day).reduce((s, h) => s + h.pnl, 0);
+      const news = N && off && off.data ? N.tradeWindow(off.data.schedule, off.data.items, K.parseSymbol(key).symbol, Date.now()).state : 'green';
+      return { side: tk.side, entry, sl: num(tk.sl), tp: num(tk.tp), usdt: num(tk.usdt), lev: Math.max(1, Math.min(125, Math.round(num(tk.lev) || 1))), equity: this.equity(), dayPnl,
+        openCount: Object.keys(this.paper.positions).length, sameKeyOpen: !!this.paper.positions[key], news, limits: { riskPct: st.riskPct || 1, dayLossPct: st.dayLossPct || 3, maxPositions: st.maxPositions || 3 } };
+    }
+    gateFill(txt, p) { return txt.replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? esc(String(p[k])) : m)); }
+    drawGate() {
+      const el = $('[data-side-panel="dom"] [data-gate]'), R = window.TKRisk, t = this.t;
+      if (!el || !R) return;
+      const g = this.gateInput();
+      if (!(g.entry > 0) || !(g.usdt > 0)) { el.innerHTML = ''; return; }
+      const res = R.check(g), on = this.app.settings.riskGate !== false, icon = { ok: '✅', warn: '⚠️', block: '⛔' };
+      el.className = 'tk-gate ' + (res.pass ? 'pass' : 'block');
+      el.innerHTML = '<b>' + (res.pass ? '✅ ' + t('rg_pass') : '⛔ ' + t('rg_block')) + '</b>' + (on ? '' : ' <small>' + t('rg_off') + '</small>') +
+        '<ul>' + res.items.map(x => '<li class="' + x.level + '">' + icon[x.level] + ' ' + this.gateFill(t(x.code), x.p) + '</li>').join('') + '</ul>';
+    }
+    sizeByRisk() {
+      const R = window.TKRisk, t = this.t, g = this.gateInput();
+      const sz = R && R.size({ entry: g.entry, sl: g.sl, riskPct: num(this.ticket.risk) || this.app.settings.riskPct || 1, equity: g.equity, lev: g.lev });
+      if (!sz || !((g.side === 'buy') ? g.sl < g.entry : g.sl > g.entry)) { this.app.toast(t('rg_need_sl'), 'warn', 6000); return; }
+      this.ticket.usdt = String(+sz.margin.toFixed(2));
+      const inp = $('[data-side-panel="dom"] [data-tk="usdt"]'); if (inp) inp.value = this.ticket.usdt;
+      this.drawGate();
+      this.app.toast(this.gateFill(t('rg_sized'), { qty: K.fmtCompact(sz.qty), margin: sz.margin.toFixed(2), risk: sz.riskUsd.toFixed(2), stop: sz.stopPct.toFixed(2) }), 'ok', 7000);
+    }
     placeOrder() {
       const tk = this.ticket, key = this.domKey(), t = this.t;
       const usdt = num(tk.usdt), lev = Math.max(1, Math.min(125, Math.round(num(tk.lev) || 1)));
       if (!(usdt > 0)) { this.app.toast(t('qty_usdt') + '?'); return; }
+      if (window.TKRisk && this.app.settings.riskGate !== false) {
+        const g = this.gateInput();
+        if (g.entry > 0) {
+          const res = window.TKRisk.check(g), bad = res.items.find(x => x.level === 'block');
+          this.drawGate();
+          if (bad) { this.app.toast('⛔ ' + this.gateFill(t(bad.code), bad.p), 'err', 8000); return; }
+        }
+      }
       const last = this.lastPrice(key);
       if (tk.type === 'market') {
         if (!Number.isFinite(last)) { this.app.toast(t('loading') + '…'); return; }
@@ -619,6 +660,7 @@
     }
     drawPaper() {
       this.paperDirty = false;
+      this.drawGate();
       const el = $('[data-side-panel="dom"] [data-paper]'); if (!el) return;
       const t = this.t, eq = this.equity();
       const pos = Object.entries(this.paper.positions);
@@ -769,7 +811,21 @@
         '<details class="tk-bt-guide"><summary>👀 ' + t('bg_look') + '</summary><ol>' + [1, 2, 3, 4, 5, 6, 7].map(i => '<li>' + t('bg_look' + i) + '</li>').join('') + '</ol></details>';
     }
     /** After a run: verdict, why, what to try, checklist. */
-    btVerdictHtml(s, pane) {
+    /** Time machine: the same trades replayed 10,000 times in random order (TKRisk.montecarlo). */
+    mcHtml(r) {
+      const R = window.TKRisk, t = this.t;
+      if (!R || !r || !r.trades) return '';
+      const m = R.montecarlo(r.trades.map(x => x.pnl), this.bt.capital, { seed: r.trades.length + 7 }), v = R.mcVerdict(m);
+      const pct = x => (x >= 0 ? '+' : '') + x.toFixed(1) + '%';
+      let h = '<section class="tk-mc"><h5>' + this.gateFill(t('mc_title'), { runs: '10 000' }) + '</h5><p class="tk-hint">' + t('mc_note') + '</p>';
+      if (m) {
+        const cell = (k, val, cls, p) => '<div class="' + (cls || '') + '"><span>' + this.gateFill(t(k), p) + '</span><b>' + val + '</b></div>';
+        h += '<div class="tk-mc-grid">' + cell('mc_p5', pct(m.ret.p5), m.ret.p5 >= 0 ? 'up' : 'down') + cell('mc_p50', pct(m.ret.p50), m.ret.p50 >= 0 ? 'up' : 'down') + cell('mc_p95', pct(m.ret.p95), m.ret.p95 >= 0 ? 'up' : 'down') +
+          cell('mc_dd50', '−' + m.dd.p50.toFixed(1) + '%') + cell('mc_dd95', '−' + m.dd.p95.toFixed(1) + '%', 'down') + cell('mc_loss', m.probLoss.toFixed(0) + '%', m.probLoss > 35 ? 'down' : '') + cell('mc_deep', m.probDeepDD.toFixed(0) + '%', m.probDeepDD > 10 ? 'down' : '', { dd: m.ddLimit }) + '</div>';
+      }
+      return h + '<p class="tk-mc-v ' + v + '">' + { go: '✅', tune: '⚠️', no: '❌', few: 'ℹ️' }[v] + ' ' + t('mc_v_' + v) + '</p></section>';
+    }
+    btVerdictHtml(s, pane, r) {
       const t = this.t, G = window.TKGrade; if (!G) return '';
       const where = (pane && pane.ds ? pane.ds.key + ' ' + pane.ds.iv.label : '?');
       const store = LS.get('tkt_bt_runs', {}), mem = G.remember(store, this.bt.code, where, s); LS.set('tkt_bt_runs', store);
@@ -779,7 +835,7 @@
       h += '<div class="tk-bt-cols"><section><h5>' + t('bg_why') + '</h5><ul>' + G.reasons(s, this.bt).map(([k, p]) => '<li>' + fill(t(k), p) + '</li>').join('') + '</ul></section>';
       h += '<section><h5>' + t('bg_try') + '</h5><ul>' + G.fixes(s, this.bt, this.bt.code).map(([k, code]) => '<li>' + t(k) + (code ? '<pre class="mono">' + esc(code) + '</pre>' : '') + '</li>').join('') + '</ul></section>';
       h += '<section><h5>' + t('bg_check') + '</h5><ul class="tk-bt-ck">' + ck.map(([k, ok]) => '<li class="' + (ok ? 'ok' : 'no') + '">' + (ok ? '✅' : '⬜') + ' ' + t(k) + (k === 'ck_other' && mem.others.length ? ' <small>(' + esc(mem.others.join(', ')) + ')</small>' : '') + '</li>').join('') + '</ul><p class="tk-hint">' + t('bg_check_note') + '</p></section></div>';
-      return h + this.btGuideHtml().replace('<details open', '<details');
+      return h + this.mcHtml(r) + this.btGuideHtml().replace('<details open', '<details');
     }
     drawBacktest(r, pane) {
       const t = this.t, s = r.stats, money = v => (v >= 0 ? '+' : '') + v.toFixed(2);
@@ -789,7 +845,7 @@
         card('st_winrate', s.winRate.toFixed(1) + '%') + card('st_pf', Number.isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞') + card('st_dd', s.maxDrawdown.toFixed(2) + ' <small>' + s.maxDrawdownPct.toFixed(2) + '%</small>', 'down') +
         card('st_avg', money(s.avgTrade)) + card('st_sharpe', s.sharpe.toFixed(2)) + card('st_sortino', s.sortino.toFixed(2)) + card('st_bh', K.fmtPct(s.buyHoldPct)) + card('st_exposure', s.exposurePct.toFixed(1) + '%') +
         card('st_fees', s.commission.toFixed(2)) + card('st_avgbars', s.avgBars.toFixed(1)) + card('st_largest_win', money(s.largestWin), 'up') + card('st_largest_loss', money(s.largestLoss), 'down') + card('st_ambiguous', String(s.ambiguousBars));
-      const vEl = $('[data-btverdict]'); if (vEl) vEl.innerHTML = this.btVerdictHtml(s, pane);
+      const vEl = $('[data-btverdict]'); if (vEl) vEl.innerHTML = this.btVerdictHtml(s, pane, r);
       const eqEl = $('[data-equity]');
       eqEl.innerHTML = '';
       if (this.eqChart) { try { this.eqChart.remove(); } catch (_) { /* gone */ } }
