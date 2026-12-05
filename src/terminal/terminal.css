@@ -620,3 +620,9 @@ body.dock-closed #tkDockHelp{display:none!important}
 .tk-us-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tk-us-bar input{min-width:140px}
 .tk-us-t tbody tr{cursor:pointer}.tk-us-t tbody tr:hover{background:rgba(255,255,255,.04)}
 .tk-us-help ol{margin:4px 0;padding-left:18px;font-size:12px;line-height:1.45}
+/* desktop: toolbar and tab rows wrap to a second line instead of hiding buttons off-screen */
+@media (min-width:901px){
+  .tk-top{flex-wrap:wrap;overflow:visible;row-gap:4px}
+  .tk-top.more{-webkit-mask-image:none;mask-image:none}
+  .tk-tabs{flex-wrap:wrap;overflow:visible;row-gap:2px}
+}
