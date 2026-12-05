@@ -132,11 +132,15 @@ try { if (typeof BroadcastChannel !== 'undefined') { terminalChannel = new Broad
 window.addEventListener('storage', e => { if (e.key === 'tk_journal_sync_stamp') reloadFromTerminal(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (terminalReloadPending || (tradesLoaded && trades.some(isTerminalTrade) && Date.now() - lastTradesLoad > 120000)) reloadFromTerminal();
+  if (terminalReloadPending || (tradesLoaded && trades.some(tr => isTerminalTrade(tr) || isBotTrade(tr)) && Date.now() - lastTradesLoad > 120000)) reloadFromTerminal();
 });
 setInterval(() => { if (terminalReloadPending) reloadFromTerminal(); }, 5000);
 function isTerminalTrade(tr) { return tr && (tr.source === 'tk-terminal' || /^tkp-/.test(String(tr.id))); }
-function terminalBadge(tr) { return isTerminalTrade(tr) ? ' <span class="badge terminal-link" title="Сделка из Pro Terminal — обновляется сама">🔗 терминал</span>' : ''; }
+function isBotTrade(tr) { return tr && (tr.source === 'tk-bot' || /^bot-/.test(String(tr.id))); }
+function terminalBadge(tr) {
+  if (isBotTrade(tr)) return ' <span class="badge terminal-link" title="Сделка автобота (демо) — открыта и закрыта сервером">🤖 бот</span>';
+  return isTerminalTrade(tr) ? ' <span class="badge terminal-link" title="Сделка из Pro Terminal — обновляется сама">🔗 терминал</span>' : '';
+}
 
 /* ===== Live Price Updates ===== */
 

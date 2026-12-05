@@ -19,6 +19,7 @@
     { id: 'eqs', codes: ['EQS', 'SCR', 'MOST'] },
     { id: 'metals', codes: ['CMDTY', 'MTL', 'METALS', 'GOLD'] },
     { id: 'stocks', codes: ['STK', 'STOCKS', 'USEQ', 'WEI'] },
+    { id: 'autobot', codes: ['BOT', 'AUTO', 'ALGO'] },
     { id: 'bt', codes: ['BT', 'BTST', 'TEST'] },
     { id: 'alrt', codes: ['ALRT', 'ALERT'] },
     { id: 'trade', codes: ['TRADE', 'JRNL', 'TRD'] },
@@ -152,6 +153,7 @@
         case 'eqs': this.dock('screener'); break;
         case 'metals': this.dock('metals'); break;
         case 'stocks': this.dock('stocks'); break;
+        case 'autobot': this.dock('autobot'); break;
         case 'bt': this.dock('tester'); break;
         case 'alrt': if (P) setTimeout(() => P.alertDialog(), p.symbol ? 300 : 0); break;
         case 'trade': window.open('index.html#add', '_blank', 'noopener'); break;
