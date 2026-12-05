@@ -25,6 +25,8 @@
     tech: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'GOOG', 'META', 'TSLA', 'AVGO', 'NFLX', 'AMD', 'INTC', 'ORCL', 'CRM', 'ADBE', 'PLTR', 'TSM', 'MU', 'ARM', 'SMCI', 'QCOM', 'ASML', 'APP', 'SHOP', 'UBER', 'RDDT'],
     crypto: ['COIN', 'MSTR', 'HOOD', 'CRCL', 'MARA', 'RIOT', 'GLXY', 'BMNR', 'SBET', 'IBIT', 'ETHA']
   };
+  /** Default watchlist: checked live on Binance (all are TRADING equity perpetuals). */
+  const WATCHLIST = ['TSLA', 'NVDA', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'AMD', 'PLTR', 'COIN', 'MSTR', 'HOOD', 'CRCL', 'SPY', 'QQQ', 'IWM'].map(b => b + 'USDT.P');
   const baseOf = sym => String(sym || '').replace(/\.P$/, '').replace(/USDT$/, '');
   const groupOf = base => (GROUPS.etf.includes(base) ? 'etf' : GROUPS.crypto.includes(base) ? 'crypto' : GROUPS.tech.includes(base) ? 'tech' : 'other');
 
@@ -139,5 +141,5 @@
     closedFor(key) { return isStockKey(key, this.symbols) && usSession(Date.now()).state === 'closed'; }
   }
 
-  return { NAMES, GROUPS, fromExchangeInfo, usSession, rows, isStockKey, baseOf, StocksPanel };
+  return { NAMES, GROUPS, WATCHLIST, fromExchangeInfo, usSession, rows, isStockKey, baseOf, StocksPanel };
 });

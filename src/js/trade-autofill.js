@@ -13,6 +13,9 @@
     fEntryReason:'entryReason', fExitReason:'exitReason', fNotes:'notes'
   };
   const contextIds = ['fBroker','fAccount','fStrategy','fSetup','fTimeframe','fSession'];
+  const TICKERS = [['BTCUSDT','Bitcoin'],['ETHUSDT','Ethereum'],['SOLUSDT','Solana'],['XAUUSDT.P','Gold · XAU'],['XAGUSDT.P','Silver · XAG'],
+    ['TSLAUSDT.P','Tesla · TSLA'],['NVDAUSDT.P','NVIDIA · NVDA'],['AAPLUSDT.P','Apple · AAPL'],['MSFTUSDT.P','Microsoft · MSFT'],['AMZNUSDT.P','Amazon · AMZN'],['GOOGLUSDT.P','Google · GOOGL'],
+    ['METAUSDT.P','Meta · META'],['AMDUSDT.P','AMD'],['COINUSDT.P','Coinbase · COIN'],['MSTRUSDT.P','Strategy · MSTR'],['SPYUSDT.P','S&P 500 · SPY'],['QQQUSDT.P','Nasdaq-100 · QQQ']];
   const fields = Object.keys(mapping).map(id => document.getElementById(id)).filter(Boolean);
   const $ = id => document.getElementById(id);
   const copy = {
@@ -88,7 +91,10 @@
       const list = $(field.id + 'Suggestions'); if (!list) return;
       let values = [...new Set(rows.map(row => text(row[mapping[field.id]])).filter(Boolean))];
       if (field.type === 'number') values = values.filter(value => Number.isFinite(Number(value)));
-      list.replaceChildren(...values.slice(0,50).map(value => new Option(value,value)));
+      const opts = values.slice(0,50).map(value => new Option(value,value));
+      // popular tickers after the trader's own: crypto, metals and US stocks (Binance TradFi perpetuals)
+      if (field.id === 'fTicker') TICKERS.forEach(([value,label]) => { if (!values.includes(value)) opts.push(new Option(label,value)); });
+      list.replaceChildren(...opts);
     });
     notes = [...new Set(rows.map(row => text(row.notes)).filter(Boolean))].slice(0,50);
     notePicker.replaceChildren(new Option(words().notes,''),...notes.map((note,index) => new Option(note.slice(0,100),String(index))));

@@ -88,7 +88,7 @@ test('draft storage failure leaves form usable and reports the failure',()=>{
 test('late history updates refresh suggestions without overwriting user edits',()=>{
   const {w,q,edit}=create({rows:[]});edit('fTicker','MYVALUE');w.trades.push(row);
   w.document.dispatchEvent(new w.Event('journal:trades-updated'));
-  expect(q('fTicker').value).toBe('MYVALUE');expect(q('fTickerSuggestions').options.length).toBe(1);
+  expect(q('fTicker').value).toBe('MYVALUE');const opts=[...q('fTickerSuggestions').options].map(o=>o.value);expect(opts[0]).toBe(row.ticker);expect(opts).toEqual(expect.arrayContaining(['TSLAUSDT.P','XAUUSDT.P']));expect(new Set(opts).size).toBe(opts.length);
 });
 test('real Add handler keeps validation and prop guard; clears draft only after an accepted add',async()=>{
   const {w,q,edit,flush,fill}=create({actualTrades:true});
