@@ -113,7 +113,11 @@ export function bybitApi({ key, secret, fetchImpl, now = Date.now, mode = 'testn
     const r = await fetchImpl(base + path + (query ? '?' + query : ''), { method, body: body || undefined,
       headers: { 'X-BAPI-API-KEY': key, 'X-BAPI-SIGN': sign, 'X-BAPI-TIMESTAMP': ts, 'X-BAPI-RECV-WINDOW': recv, 'Content-Type': 'application/json' } });
     const d = await r.json();
-    if (d.retCode !== 0) throw new Error(name + ': ' + (d.retMsg || d.retCode));
+    if (d.retCode !== 0) {
+      const msg = String(d.retMsg || d.retCode);
+      // metals and stock perps need a one-time agreement on Bybit — tell the user what to click
+      throw new Error(name + ': ' + msg + (/agree|sign|disclos|tradfi/i.test(msg) ? ' — открой этот контракт на Bybit (Demo) и прими условия торговли' : ''));
+    }
     return d.result;
   };
   const steps = new Map();
