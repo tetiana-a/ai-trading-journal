@@ -128,11 +128,13 @@
         : '<tr><td colspan="5" class="muted">' + this.t('us_none') + '</td></tr>';
     }
     toWatchlist() {
-      const p = this.p, top = rows(this.symbols, window.TKFeed.hub.futures, { sort: 'volume' }).slice(0, 20);
+      // well-known companies first, then the busiest contracts (volume alone favours leveraged ETFs like SOXL)
+      const p = this.p, byVol = rows(this.symbols, window.TKFeed.hub.futures, { sort: 'volume' }).map(r => r.key);
+      const top = Array.from(new Set(WATCHLIST.filter(k => byVol.includes(k)).concat(byVol))).slice(0, 20);
       if (!top.length || !p.wl) return;
       let list = p.wl.lists.find(l => l.id === 'us-stocks');
-      if (!list) { list = { id: 'us-stocks', name: this.t('us_title'), items: [] }; p.wl.lists.push(list); }
-      for (const r of top) if (!list.items.some(i => i.key === r.key)) list.items.push({ key: r.key, flag: 0 });
+      if (!list) { list = { id: 'us-stocks', name: this.t('tab_stocks'), items: [] }; p.wl.lists.push(list); }
+      for (const key of top) if (!list.items.some(i => i.key === key)) list.items.push({ key, flag: 0 });
       p.wl.active = list.id;
       p.saveWl(); p.renderWatchlist();
       this.app.toast(this.t('us_wl_done') + ' (' + top.length + ')', 'ok');
