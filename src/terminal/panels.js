@@ -30,6 +30,7 @@
       }
       this.metals = window.TKMetals ? new window.TKMetals.MetalsPanel(this) : null;
       this.stocks = window.TKStocks ? new window.TKStocks.StocksPanel(this) : null;
+      this.bot = window.TKBot ? new window.TKBot.BotPanel(this) : null;
       if (this.stocks) setInterval(() => { if (this.app.ui.dock === 'stocks' && this.app.ui.dockOpen && !document.hidden) this.stocks.tick(); }, 3000);
       this.official = window.TKNews ? new window.TKNews.OfficialPanel(this) : null;
       this.options = window.TKOptions ? new window.TKOptions.OptionsPanel(this) : null;
@@ -69,6 +70,7 @@
       if (dock === 'forecast') this.loadForecast();
       if (dock === 'metals' && this.metals) this.metals.load();
       if (dock === 'stocks' && this.stocks) this.stocks.load();
+      if (dock === 'autobot' && this.bot) this.bot.load();
       if (dock === 'official' && this.official) this.official.load();
       if (dock === 'options' && this.options) this.options.load();
       if (dock === 'rates' && this.rates) this.rates.load();

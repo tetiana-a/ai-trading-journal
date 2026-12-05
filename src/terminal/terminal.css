@@ -626,3 +626,24 @@ body.dock-closed #tkDockHelp{display:none!important}
   .tk-top.more{-webkit-mask-image:none;mask-image:none}
   .tk-tabs{flex-wrap:wrap;overflow:visible;row-gap:2px}
 }
+/* Autobot (TKBot) */
+.tk-bot{padding:8px;display:flex;flex-direction:column;gap:8px;height:100%;overflow:auto}
+.tk-bot-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tk-bot-head h4{margin:0}
+.tk-bot-badge{padding:3px 10px;border-radius:999px;border:1px solid var(--tk-line);font-size:12px}
+.tk-bot-badge.on{border-color:var(--tk-up);color:var(--tk-up)}.tk-bot-badge.off{opacity:.8}
+.tk-bot-head button.primary{border-color:var(--tk-up)}.tk-bot-head button.danger{border-color:var(--tk-down);color:var(--tk-down)}
+.tk-bot-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}
+.tk-bot-stats div{padding:6px 8px;border:1px solid var(--tk-line);border-radius:6px;display:flex;flex-direction:column;gap:2px}
+.tk-bot-stats span{font-size:11px;opacity:.75}.tk-bot-stats .up{color:var(--tk-up)}.tk-bot-stats .down{color:var(--tk-down)}
+.tk-bot-err{color:var(--tk-down);margin:0;font-size:12px}
+.tk-bot-cols{display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);gap:12px;align-items:start}
+.tk-bot-form{display:flex;flex-direction:column;gap:8px}.tk-bot-form fieldset{border:1px solid var(--tk-line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;margin:0}
+.tk-bot-form label{display:flex;flex-direction:column;gap:2px;font-size:12px}.tk-bot-form .tk-chk{flex-direction:row;align-items:center;gap:6px}
+.tk-bot-form .tk-seg label{flex-direction:row;align-items:center;gap:4px;padding:4px 8px;border:1px solid var(--tk-line);border-radius:6px;cursor:pointer}.tk-bot-form .tk-seg label.on{border-color:var(--tk-accent)}
+.tk-bot-form .tk-seg input{display:none}.tk-bot-form textarea{width:100%;font-size:11px}
+.tk-bot-quick{display:flex;flex-wrap:wrap;gap:4px}.tk-bot-quick button{font-size:11px;padding:2px 6px}
+.tk-bot-side h5{margin:4px 0}.tk-bot-log{list-style:none;margin:0;padding:0;font-size:11px;max-height:260px;overflow:auto}
+.tk-bot-log li{padding:4px 0;border-bottom:1px solid var(--tk-line)}.tk-bot-log time{opacity:.6;margin-right:4px}
+.tk-bot-log li.error{color:var(--tk-down)}.tk-bot-log li.warn{color:#e3c46f}
+.tk-bot-help ol{margin:4px 0;padding-left:18px;font-size:12px;line-height:1.45}
+@media (max-width:1100px){.tk-bot-cols{grid-template-columns:1fr}}
