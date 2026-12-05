@@ -7,7 +7,7 @@
  */
 (function (root) {
   'use strict';
-  const DOCK = ['forecast', 'official', 'options', 'rates', 'metals', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'];
+  const DOCK = ['forecast', 'official', 'options', 'rates', 'metals', 'stocks', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'];
   const SIDE = ['watchlist', 'alerts', 'dom', 'portfolio'];
 
   class Guide {

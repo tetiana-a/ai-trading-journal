@@ -42,10 +42,10 @@
       this.ui = Object.assign({ side: 'watchlist', dock: 'tester', dockOpen: true, sideOpen: true }, st.ui || {});
       this.activeIndex = st.active || 0;
       const hash = location.hash.replace('#', '');
-      if (['forecast', 'official', 'options', 'rates', 'metals', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash)) { this.ui.dock = hash; this.ui.dockOpen = true; }
+      if (['forecast', 'official', 'options', 'rates', 'metals', 'stocks', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash)) { this.ui.dock = hash; this.ui.dockOpen = true; }
       if (['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash)) { this.ui.side = hash; this.ui.sideOpen = true; }
       // phone layout shows one view at a time: chart, analysis panels (dock) or lists (side)
-      this.mv = ['forecast', 'official', 'options', 'rates', 'metals', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash) ? 'dock' : ['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash) ? 'side' : 'chart';
+      this.mv = ['forecast', 'official', 'options', 'rates', 'metals', 'stocks', 'tester', 'screener', 'trades', 'alertlog', 'calendar', 'news'].includes(hash) ? 'dock' : ['watchlist', 'alerts', 'dom', 'portfolio'].includes(hash) ? 'side' : 'chart';
       this.winId = Math.random().toString(36).slice(2);
     }
     t(k) { const d = window.TK_I18N; return (d[this.lang] && d[this.lang][k]) || d.ru[k] || d.en[k] || k; }
