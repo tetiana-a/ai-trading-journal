@@ -20,7 +20,7 @@
     const symbols = Array.from(new Set(String(f.symbols || '').toUpperCase().split(/[\s,;]+/).map(s => s.replace(/\.P$/, '')).filter(Boolean).map(s => (/USDT$/.test(s) ? s : s + 'USDT')).filter(s => /^[A-Z0-9]{2,20}USDT$/.test(s)))).slice(0, 20);
     const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, num(v, d)));
     return {
-      enabled: !!f.enabled, mode: f.mode === 'testnet' ? 'testnet' : 'paper', symbols: symbols.length ? symbols : DEFAULTS.symbols,
+      enabled: !!f.enabled, mode: ['demo', 'testnet'].includes(f.mode) ? f.mode : 'paper', symbols: symbols.length ? symbols : DEFAULTS.symbols,
       timeframe: TFS.includes(f.timeframe) ? f.timeframe : '1h', strategy_name: String(f.strategy_name || 'custom').slice(0, 60), strategy_code: String(f.strategy_code || ''),
       direction: ['both', 'long', 'short'].includes(f.direction) ? f.direction : 'both',
       sl_pct: clamp(f.sl_pct, 0.1, 20, 1.5), tp_pct: clamp(f.tp_pct, 0, 50, 3), risk_pct: clamp(f.risk_pct, 0.1, 5, 1), day_loss_pct: clamp(f.day_loss_pct, 0.5, 20, 3),
@@ -85,7 +85,7 @@
       const known = Object.keys(S).includes(c.strategy_name);
       const field = (k, label, attrs) => '<label>' + label + '<input name="' + k + '" value="' + esc(c[k]) + '" ' + (attrs || 'type="number" step="any"') + '></label>';
       const statusCls = !this.cfg ? 'off' : c.enabled ? 'on' : 'off';
-      let h = '<div class="tk-bot"><div class="tk-bot-head"><h4>🤖 ' + t('bot_title') + '</h4><span class="tk-bot-badge ' + statusCls + '">' + (c.enabled ? '▶ ' + t('bot_on') : '⏸ ' + t('bot_off')) + ' · ' + (c.mode === 'testnet' ? '🧪 Bybit testnet' : '📄 Paper') + '</span>' +
+      let h = '<div class="tk-bot"><div class="tk-bot-head"><h4>🤖 ' + t('bot_title') + '</h4><span class="tk-bot-badge ' + statusCls + '">' + (c.enabled ? '▶ ' + t('bot_on') : '⏸ ' + t('bot_off')) + ' · ' + ({ testnet: '🧪 Bybit testnet', demo: '🎮 Bybit Demo' }[c.mode] || '📄 Paper') + '</span>' +
         '<button type="button" data-bot-toggle class="' + (c.enabled ? 'danger' : 'primary') + '">' + (c.enabled ? '⛔ ' + t('bot_stop') : '▶ ' + t('bot_start')) + '</button>' +
         '<button type="button" data-bot-run' + (this.busy ? ' disabled' : '') + '>🔄 ' + t('bot_run') + '</button><span class="muted" data-bot-msg>' + (this.err ? '⚠ ' + esc(this.err) : '') + '</span></div>';
       // status line
@@ -100,8 +100,8 @@
       if (this.cfg && this.cfg.last_error) h += '<p class="tk-bot-err">⚠ ' + esc(this.cfg.last_error) + '</p>';
       h += '<div class="tk-bot-cols"><form class="tk-bot-form" data-bot-form>' +
         '<fieldset><legend>' + t('bot_what') + '</legend>' +
-        '<div class="tk-seg">' + [['paper', '📄 Paper'], ['testnet', '🧪 Bybit testnet']].map(([v, l]) => '<label class="' + (c.mode === v ? 'on' : '') + '"><input type="radio" name="mode" value="' + v + '"' + (c.mode === v ? ' checked' : '') + '> ' + l + '</label>').join('') + '</div>' +
-        '<p class="tk-hint">' + t(c.mode === 'testnet' ? 'bot_mode_testnet' : 'bot_mode_paper') + '</p>' +
+        '<div class="tk-seg">' + [['paper', '📄 Paper'], ['demo', '🎮 Bybit Demo'], ['testnet', '🧪 Bybit testnet']].map(([v, l]) => '<label class="' + (c.mode === v ? 'on' : '') + '"><input type="radio" name="mode" value="' + v + '"' + (c.mode === v ? ' checked' : '') + '> ' + l + '</label>').join('') + '</div>' +
+        '<p class="tk-hint">' + t('bot_mode_' + c.mode) + '</p>' +
         '<label>' + t('bot_symbols') + '<input name="symbols" value="' + esc((c.symbols || []).join(', ')) + '"></label>' +
         '<div class="tk-bot-quick">' + QUICK.map(q => '<button type="button" data-bot-add="' + q + '">+ ' + q.replace('USDT', '') + '</button>').join('') + '</div>' +
         '<div class="tk-row"><label>' + t('bot_tf') + '<select name="timeframe">' + TFS.map(x => '<option' + (x === c.timeframe ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +

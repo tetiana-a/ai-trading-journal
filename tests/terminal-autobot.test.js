@@ -7,6 +7,7 @@ test('sanitize keeps values inside the limits the database accepts', () => {
   expect(v).toMatchObject({ timeframe: '1h', direction: 'both', sl_pct: 0.1, tp_pct: 50, risk_pct: 5, day_loss_pct: 3, max_positions: 20, max_leverage: 10, news_filter: true });
   expect(B.sanitize({ mode: 'testnet', symbols: '' }).symbols).toEqual(B.DEFAULTS.symbols);
   expect(B.sanitize({ mode: 'testnet' }).mode).toBe('testnet');
+  expect(B.sanitize({ mode: 'demo' }).mode).toBe('demo');
 });
 
 test('stats: win rate, profit factor, net', () => {

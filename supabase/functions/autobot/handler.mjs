@@ -3,15 +3,17 @@
  *
  * Same brain as Pro Terminal: the strategy is TKScript from the strategy tester (TKInd.runScript),
  * entries pass the same PASS/BLOCK risk gate (TKRisk), the same news light (TKNews.tradeWindow).
- * Modes: 'paper' (simulated fills on Binance USDⓈ-M prices) and 'testnet' (real orders with fake money
- * on Bybit testnet, keys BYBIT_TESTNET_KEY / BYBIT_TESTNET_SECRET in Supabase secrets).
+ * Modes: 'paper' (simulated fills on Binance USDⓈ-M prices), 'demo' (Bybit Demo Trading: real market prices,
+ * simulated money, keys BYBIT_DEMO_KEY / BYBIT_DEMO_SECRET) and 'testnet' (Bybit testnet: its own test market,
+ * keys BYBIT_TESTNET_KEY / BYBIT_TESTNET_SECRET). Keys live only in Supabase secrets.
  * There is deliberately NO live-money mode here: the database does not even accept one.
  * Every trade goes to the journal (trades table) and to Telegram when the bot token is set.
  */
 
 const MIN = 60000;
 const BINANCE = 'https://fapi.binance.com';
-const BYBIT_TEST = 'https://api-testnet.bybit.com';
+const BYBIT = { testnet: { base: 'https://api-testnet.bybit.com', key: 'BYBIT_TESTNET_KEY', secret: 'BYBIT_TESTNET_SECRET', name: 'Bybit testnet' },
+  demo: { base: 'https://api-demo.bybit.com', key: 'BYBIT_DEMO_KEY', secret: 'BYBIT_DEMO_SECRET', name: 'Bybit demo' } };
 const BYBIT_IV = { '15m': '15', '30m': '30', '1h': '60', '4h': '240', '1d': 'D' };
 const TF_MS = { '15m': 15 * MIN, '30m': 30 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN };
 const FEE = 0.0004, SLIP = 0.0002; // paper: 0.04% per side + 0.02% slippage, like the tester defaults
@@ -91,7 +93,7 @@ export async function binanceBars(fetchJson, symbol, tf, limit = 300) {
   return rows.map(r => ({ time: r[0] / 1000, open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
 }
 
-/* ---------------- Bybit testnet (fake money) ---------------- */
+/* ---------------- Bybit demo / testnet (fake money) ---------------- */
 
 async function hmacHex(secret, text) {
   const enc = new TextEncoder();
@@ -100,17 +102,18 @@ async function hmacHex(secret, text) {
   return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function bybitTestnet({ key, secret, fetchImpl, now = Date.now }) {
+export function bybitApi({ key, secret, fetchImpl, now = Date.now, mode = 'testnet' }) {
   if (!key || !secret) return null;
+  const { base, name } = BYBIT[mode] || BYBIT.testnet;
   const call = async (method, path, params) => {
     const ts = String(now()), recv = '10000';
     const query = method === 'GET' ? new URLSearchParams(params).toString() : '';
     const body = method === 'POST' ? JSON.stringify(params) : '';
     const sign = await hmacHex(secret, ts + key + recv + (method === 'GET' ? query : body));
-    const r = await fetchImpl(BYBIT_TEST + path + (query ? '?' + query : ''), { method, body: body || undefined,
+    const r = await fetchImpl(base + path + (query ? '?' + query : ''), { method, body: body || undefined,
       headers: { 'X-BAPI-API-KEY': key, 'X-BAPI-SIGN': sign, 'X-BAPI-TIMESTAMP': ts, 'X-BAPI-RECV-WINDOW': recv, 'Content-Type': 'application/json' } });
     const d = await r.json();
-    if (d.retCode !== 0) throw new Error('Bybit testnet: ' + (d.retMsg || d.retCode));
+    if (d.retCode !== 0) throw new Error(name + ': ' + (d.retMsg || d.retCode));
     return d.result;
   };
   const steps = new Map();
@@ -118,7 +121,7 @@ export function bybitTestnet({ key, secret, fetchImpl, now = Date.now }) {
     if (!steps.has(symbol)) {
       const res = await call('GET', '/v5/market/instruments-info', { category: 'linear', symbol });
       const it = res.list && res.list[0];
-      if (!it) throw new Error('Bybit testnet has no ' + symbol);
+      if (!it) throw new Error(name + ' has no ' + symbol);
       steps.set(symbol, { qty: +it.lotSizeFilter.qtyStep, min: +it.lotSizeFilter.minOrderQty, tick: +it.priceFilter.tickSize });
     }
     return steps.get(symbol);
@@ -201,7 +204,7 @@ export function createBot(deps) {
       user_id: pos.user_id, external_id: 'bot-' + pos.id, ticker: pos.symbol, side: pos.side === 'long' ? 'Long' : 'Short', status: pos.status,
       trade_date: pragueDate(Date.parse(closed ? pos.closed_at : pos.opened_at)), deposit: round(equity, 2), entry: pos.entry, exit: closed ? pos.exit : null, volume: pos.qty,
       entry_reason: 'Autobot: сигнал стратегии «' + (pos.strategy || cfg.strategy_name) + '»', exit_reason: closed ? 'Autobot: ' + reasonText(pos.reason) : null,
-      source: 'tk-bot', broker: pos.mode === 'testnet' ? 'Bybit testnet' : 'Binance (paper)', account_label: pos.mode === 'testnet' ? 'Autobot testnet' : 'Autobot paper',
+      source: 'tk-bot', broker: BYBIT[pos.mode] ? BYBIT[pos.mode].name : 'Binance (paper)', account_label: 'Autobot ' + pos.mode,
       strategy: pos.strategy || cfg.strategy_name, timeframe: pos.timeframe || cfg.timeframe, stop_loss: pos.sl, take_profit: pos.tp, planned_risk_pct: Number(cfg.risk_pct),
       planned_rr: pos.tp && pos.sl ? round(Math.abs(pos.tp - pos.entry) / Math.abs(pos.entry - pos.sl), 2) : null,
       fees: round(pos.fees || 0, 6), realized_pnl: closed ? round(pos.pnl, 6) : null, opened_at: pos.opened_at, closed_at: closed ? pos.closed_at : null,
@@ -212,12 +215,13 @@ export function createBot(deps) {
   /** manageOnly (bot switched off): no new trades, but stops, targets and manual closes keep working. */
   async function runConfig(cfg, manageOnly) {
     const uid = cfg.user_id, mode = cfg.mode, summary = { user: uid, mode, opened: 0, closed: 0, skipped: 0, errors: [], manageOnly: !!manageOnly };
-    const ex = mode === 'testnet' ? bybitTestnet({ key: deps.env('BYBIT_TESTNET_KEY'), secret: deps.env('BYBIT_TESTNET_SECRET'), fetchImpl: deps.fetchImpl }) : null;
-    if (mode === 'testnet' && !ex) {
-      await db.saveConfig(uid, { last_run_at: new Date(now()).toISOString(), last_error: 'testnet: добавь BYBIT_TESTNET_KEY и BYBIT_TESTNET_SECRET в Supabase Secrets' });
-      return Object.assign(summary, { errors: ['testnet keys missing'] });
+    const B = BYBIT[mode];
+    const ex = B ? bybitApi({ key: deps.env(B.key), secret: deps.env(B.secret), fetchImpl: deps.fetchImpl, mode }) : null;
+    if (B && !ex) {
+      await db.saveConfig(uid, { last_run_at: new Date(now()).toISOString(), last_error: B.name + ': добавь ' + B.key + ' и ' + B.secret + ' в Supabase → Edge Functions → Secrets' });
+      return Object.assign(summary, { errors: [mode + ' keys missing'] });
     }
-    const label = mode === 'testnet' ? '🧪 TESTNET' : '📄 PAPER';
+    const label = { testnet: '🧪 TESTNET', demo: '🎮 DEMO' }[mode] || '📄 PAPER';
     const positions = await db.openPositions(uid, mode);
     const bySym = new Map(positions.map(p => [p.symbol, p]));
     const symbols = Array.from(new Set((cfg.symbols || []).map(s => String(s).toUpperCase().replace(/\.P$/, '')).filter(s => /^[A-Z0-9]{2,20}USDT$/.test(s))));

@@ -17,6 +17,7 @@ export const GROUPS = {
 const ALL = Object.entries(GROUPS).flatMap(([g, x]) => x.list.map(([s, n]) => ({ s, n, g, market: x.market })));
 export const assetOf = sym => ALL.find(a => a.s === sym) || { s: sym, n: sym, g: /^(XAU|XAG|XPT|XPD|COPPER)/.test(sym) ? 'm' : 'c', market: /^(XAU|XAG|XPT|XPD|COPPER)/.test(sym) ? 'futures' : 'spot' };
 const base = s => String(s).replace(/USDT$/, '');
+const MODE = { paper: '📄 Paper', demo: '🎮 Bybit Demo', testnet: '🧪 Bybit testnet' };
 
 /* ---------------- formatting ---------------- */
 export const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -154,7 +155,7 @@ export function createDesk(deps) {
     const nw = await news(), next = nw && (nw.schedule || []).filter(e => Date.parse(e.at) > now() && e.impact === 'high')[0];
     const lines = ['<b>🏦 Trading Desk</b>  <i>' + esc(pragueTime(now())) + '</i>', '',
       '📒 Сегодня: <b>' + money(pnl) + ' USDT</b> · сделок ' + rows.length + ' · открыто ' + rows.filter(t => t.status === 'open').length,
-      '🤖 Автобот: ' + (c ? (c.enabled ? '▶️ работает' : '⏸ выключен') + ' · ' + (c.mode === 'testnet' ? '🧪 testnet' : '📄 paper') + (c.state && c.state.equity != null ? ' · баланс ' + (+c.state.equity).toFixed(2) : '') : 'не настроен'),
+      '🤖 Автобот: ' + (c ? (c.enabled ? '▶️ работает' : '⏸ выключен') + ' · ' + (MODE[c.mode] || c.mode) + (c.state && c.state.equity != null ? ' · баланс ' + (+c.state.equity).toFixed(2) : '') : 'не настроен'),
       '📅 Следующее важное: ' + (next ? '<b>' + esc(next.title) + '</b> · ' + esc(pragueTime(Date.parse(next.at))) + ' (' + countdown(Date.parse(next.at) - now()) + ')' : '—'),
       usSession(now())[1], '', 'Выбери раздел 👇'];
     return { text: lines.join('\n'), kb: MAIN_KB };
@@ -242,7 +243,7 @@ export function createDesk(deps) {
     if (!c) return { text: '<b>🤖 Автобот</b>\n\nЕщё не настроен. Открой терминал → вкладка «🤖 Автобот», выбери активы и стратегию, нажми «Сохранить».', kb: { inline_keyboard: [[url('⚙️ Настроить', SITE + 'terminal.html#autobot')], home] } };
     const { data: open } = await db.from('bot_positions').select('*').eq('user_id', owner).eq('mode', c.mode).eq('status', 'open');
     const st = c.state || {};
-    const text = ['<b>🤖 Автобот</b> · ' + (c.mode === 'testnet' ? '🧪 Bybit testnet' : '📄 Paper (демо)'), '',
+    const text = ['<b>🤖 Автобот</b> · ' + (MODE[c.mode] || c.mode), '',
       'Статус: ' + (c.enabled ? '<b>▶️ работает</b> — проверка каждые 5 минут' : '<b>⏸ выключен</b>'),
       '💼 Баланс: <b>' + (st.equity != null ? (+st.equity).toFixed(2) : (+c.paper_balance).toFixed(2)) + ' USDT</b> · сегодня ' + money(+st.dayPnl || 0),
       '🧠 Стратегия: ' + esc(c.strategy_name) + ' · ' + esc(c.timeframe) + ' · ' + esc(c.direction === 'both' ? 'Long+Short' : c.direction),
