@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createBot, decide, stopHit, signalsAt, usOpen, bybitTestnet, pragueDate } from '../supabase/functions/autobot/handler.mjs';
+import { createBot, decide, stopHit, signalsAt, usOpen, bybitApi, pragueDate } from '../supabase/functions/autobot/handler.mjs';
 
 const require = createRequire(import.meta.url);
 const I = require('../src/terminal/indicators.js'), N = require('../src/terminal/news.js'), R = require('../src/terminal/riskgate.js');
@@ -114,13 +114,17 @@ test('testnet without keys is reported, never silently traded', async () => {
   const r = await createBot({ db, fetchJson: async () => [], env: () => '', libs: { I, N, R } }).run();
   assert.deepEqual(r[0].errors, ['testnet keys missing']);
   assert.match(st.cfgPatch.last_error, /BYBIT_TESTNET_KEY/);
+  db.configs = async () => [Object.assign({}, cfg, { mode: 'demo' })];
+  const d = await createBot({ db, fetchJson: async () => [], env: () => '', libs: { I, N, R } }).run();
+  assert.deepEqual(d[0].errors, ['demo keys missing']);
+  assert.match(st.cfgPatch.last_error, /BYBIT_DEMO_KEY/);
   assert.equal(st.positions.length, 0);
 });
 
 test('Bybit testnet requests are signed and use the testnet host', async () => {
   const calls = [];
   const fetchImpl = async (url, init) => { calls.push({ url, init }); return { json: async () => ({ retCode: 0, result: url.includes('instruments') ? { list: [{ lotSizeFilter: { qtyStep: '0.001', minOrderQty: '0.001' }, priceFilter: { tickSize: '0.1' } }] } : { orderId: 'o1' } }) }; };
-  const ex = bybitTestnet({ key: 'k', secret: 's', fetchImpl, now: () => 1700000000000 });
+  const ex = bybitApi({ key: 'k', secret: 's', fetchImpl, now: () => 1700000000000 });
   const o = await ex.open('BTCUSDT', 'long', 0.01234, 89000.123, 95000.987);
   assert.equal(o.qty, 0.012); assert.equal(o.ref, 'o1');
   const order = calls.find(c => c.url.endsWith('/v5/order/create'));
@@ -128,7 +132,10 @@ test('Bybit testnet requests are signed and use the testnet host', async () => {
   const body = JSON.parse(order.init.body);
   assert.deepEqual([body.side, body.orderType, body.qty, body.stopLoss, body.takeProfit], ['Buy', 'Market', '0.012', '89000.1', '95000.9']);
   assert.match(order.init.headers['X-BAPI-SIGN'], /^[0-9a-f]{64}$/);
-  assert.equal(bybitTestnet({ key: '', secret: 's', fetchImpl }), null);
+  assert.equal(bybitApi({ key: '', secret: 's', fetchImpl }), null);
+  calls.length = 0;
+  await bybitApi({ key: 'k', secret: 's', fetchImpl, mode: 'demo' }).positionSize('BTCUSDT');
+  assert.ok(calls[0].url.startsWith('https://api-demo.bybit.com/v5/position/list'));
 });
 
 test('switched-off bot still manages stops and manual closes, but opens nothing', async () => {
